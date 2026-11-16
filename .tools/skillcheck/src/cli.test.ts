@@ -1,0 +1,185 @@
+import { afterEach, expect, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const cli = join(import.meta.dir, "cli.ts");
+const temporaryDirs: string[] = [];
+afterEach(async () => {
+  for (const dir of temporaryDirs.splice(0)) {
+    const target = await realpath(dir);
+    expect(target.startsWith(join(await realpath(tmpdir()), "skillcheck-test-"))).toBe(true);
+    await rm(target, { recursive: true });
+  }
+});
+
+async function fixture(options: { mode?: string; timeout?: number; graders?: boolean } = {}) {
+  const root = await mkdtemp(join(tmpdir(), "skillcheck-test-"));
+  temporaryDirs.push(root);
+  const bin = join(root, "bin");
+  const skill = join(root, "demo");
+  await mkdir(bin);
+  await mkdir(join(skill, "evals", "tasks"), { recursive: true });
+  await writeFile(join(skill, "SKILL.md"), "---\nname: demo\ndescription: Use when testing.\n---\nUNIQUE_SKILL\n");
+  const evalPath = join(skill, "evals", "eval.yaml");
+  await writeFile(evalPath, Bun.YAML.stringify({
+    name: "demo-eval", skill: "demo",
+    config: { model: "test/pi", trials_per_task: 2, timeout_seconds: options.timeout ?? 3 },
+    tasks: ["tasks/*.yaml"],
+    graders: options.graders === false ? [] : [
+      { name: "self-report", type: "self-report", config: { require_all_phases_ok: true } },
+      { name: "rubric", type: "llm", config: { rubric: "Return DELIVERABLE.", model: "test/judge" } },
+    ],
+  }));
+  await writeFile(join(skill, "evals", "tasks", "scenario.yaml"), Bun.YAML.stringify({
+    id: "scenario", name: "Scenario", inputs: { prompt: "SCENARIO_INPUT" },
+    expected: { require_self_report: options.graders !== false },
+  }));
+  const output = "DELIVERABLE\n## Self-report\n### Phase trace\n- Understanding: OK\n- Planning: OK\n- Execution: OK\n- Formatting: OK\n### Unclear points\n(none)\n### Discretionary fill-ins\n(none)\n### Retries\n0\n";
+  await writeFile(join(bin, "pi"), `#!/usr/bin/env bun
+import { appendFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const prompt = await Bun.stdin.text();
+appendFileSync(process.env.CALLS, JSON.stringify({ args, prompt }) + "\\n");
+if (process.env.FAKE_PI_MODE === "fail") { console.error("PI_FAILURE"); process.exit(7); }
+if (process.env.FAKE_PI_MODE === "hang") { setInterval(() => {}, 1000); await new Promise(() => {}); }
+const judge = prompt.includes("## evaluated output");
+if (!judge && process.env.FAKE_PI_MODE === "baseline-fail" && !prompt.includes("UNIQUE_SKILL")) { console.error("BASELINE_FAILURE"); process.exit(9); }
+if (judge && process.env.FAKE_PI_MODE === "judge-fail") { console.error("JUDGE_FAILURE"); process.exit(8); }
+console.log(judge ? "PASS: yes\\nSCORE: 100\\nREASON: checked" : ${JSON.stringify(output)});
+`);
+  await writeFile(join(bin, "claude"), "#!/bin/sh\necho 'Claude must not run' >&2\nexit 97\n");
+  await chmod(join(bin, "pi"), 0o755);
+  await chmod(join(bin, "claude"), 0o755);
+  const callsPath = join(root, "calls.jsonl");
+  const run = async (args: string[], cwd = root) => {
+    const child = Bun.spawn([process.execPath, cli, ...args], {
+      cwd, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: callsPath, FAKE_PI_MODE: options.mode ?? "pass" },
+      stdout: "pipe", stderr: "pipe", timeout: 10000,
+    });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
+    ]);
+    return { stdout, stderr, code };
+  };
+  return { root, skill, evalPath, callsPath, run };
+}
+
+test("Bun CLI uses isolated pi for execution and judging, preserves trials and baseline artifacts", async () => {
+  const f = await fixture();
+  const result = await f.run([f.evalPath, "--baseline"]);
+  expect(result.code, result.stderr + result.stdout).toBe(0);
+  const calls = (await readFile(f.callsPath, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  expect(calls).toHaveLength(8);
+  for (const call of calls) {
+    for (const flag of ["--print", "--mode", "text", "--no-session", "--no-tools", "--no-mcp", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files", "--system-prompt"]) {
+      expect(call.args).toContain(flag);
+    }
+    expect(call.args).not.toContain("--output-format");
+    expect(call.args).not.toContain("--disable-slash-commands");
+    expect(call.args[call.args.indexOf("--model") + 1]).toBe(call.prompt.includes("## evaluated output") ? "test/judge" : "test/pi");
+  }
+  const executions = calls.filter(call => !call.prompt.includes("## evaluated output"));
+  expect(executions.filter(call => call.prompt.includes("UNIQUE_SKILL"))).toHaveLength(2);
+  expect(executions.every(call => call.prompt.includes("SCENARIO_INPUT"))).toBe(true);
+  const judgments = calls.filter(call => call.prompt.includes("## evaluated output"));
+  for (const call of judgments) {
+    expect(call.prompt).toContain("SCENARIO_INPUT");
+    expect(call.prompt).not.toContain("UNIQUE_SKILL");
+  }
+  const iteration = join(f.root, ".results", "demo", "iteration-1");
+  const benchmark = JSON.parse(await readFile(join(iteration, "benchmark.json"), "utf8"));
+  expect(benchmark.run_summary.with_skill.pass_rate.mean).toBe(1);
+  expect(benchmark.run_summary.without_skill.pass_rate.mean).toBe(1);
+  for (const config of ["with_skill", "without_skill"]) {
+    expect(await readdir(join(iteration, "scenario", config))).toEqual(expect.arrayContaining(["output-trial-1.txt", "output-trial-2.txt", "timing.json", "grading.json"]));
+  }
+  const noMatch = await f.run([f.evalPath, "--task", "missing"]);
+  expect(noMatch.code).toBe(2);
+}, 15000);
+
+test("pi failures cannot pass an eval without explicit graders", async () => {
+  const f = await fixture({ mode: "fail", graders: false });
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stdout + result.stderr).toBe(1);
+  expect(result.stdout).toContain("PI_FAILURE");
+  expect(result.stdout).toContain("pi exit 7");
+});
+
+test("pi is killed at timeout and produces a failed evaluation", async () => {
+  const f = await fixture({ mode: "hang", timeout: 0.1, graders: false });
+  const start = performance.now();
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stdout + result.stderr).toBe(1);
+  expect(result.stdout).toContain("timed out");
+  expect(performance.now() - start).toBeLessThan(5000);
+});
+
+test("LLM judge failures fail the CLI and are persisted", async () => {
+  const f = await fixture({ mode: "judge-fail" });
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stdout + result.stderr).toBe(1);
+  expect(result.stdout).toContain("JUDGE_FAILURE");
+});
+
+test("audit validates real YAML and directory names and discovers root skills without APM", async () => {
+  const f = await fixture();
+  const good = await f.run(["audit"]);
+  expect(good.code, good.stderr + good.stdout).toBe(0);
+  expect(good.stdout).toContain("demo");
+  await writeFile(join(f.skill, "SKILL.md"), "---\nname: other\ndescription: Use when testing.\n---\nBody\n");
+  const mismatch = await f.run(["audit", f.skill, "--json"]);
+  expect(mismatch.code).toBe(1);
+  expect(mismatch.stdout).toContain("frontmatter-name-directory");
+  await writeFile(join(f.skill, "SKILL.md"), "---\nname: demo\ndescription: invalid: YAML\n---\nBody\n");
+  const malformed = await f.run(["audit", f.skill, "--json"]);
+  expect(malformed.code).toBe(1);
+  expect(malformed.stdout).toContain("invalid-frontmatter");
+});
+
+test("init scaffolds pi configuration and iterate persists and reloads its ledger", async () => {
+  const f = await fixture();
+  const initialized = await f.run(["init", "--force"], f.skill);
+  expect(initialized.code, initialized.stderr).toBe(0);
+  const template = await readFile(f.evalPath, "utf8");
+  expect(template).not.toContain("claude");
+  expect(template).not.toContain("executor:");
+  // Restore the runnable fixture after inspecting the public init output.
+  await writeFile(f.evalPath, Bun.YAML.stringify({ name: "demo-eval", skill: "demo", config: { model: "test/pi" }, tasks: ["tasks/scenario.yaml"] }));
+  const iteration = await f.run(["iterate", f.evalPath, "--max", "2"]);
+  expect(iteration.code, iteration.stdout + iteration.stderr).toBe(0);
+  expect(iteration.stdout).toContain("CONVERGED");
+  const ledgerPath = join(f.skill, "evals", "ledger.yaml");
+  const ledger = Bun.YAML.parse(await readFile(ledgerPath, "utf8")) as { iterations: unknown[] };
+  expect(ledger.iterations).toHaveLength(2);
+  const resumed = await f.run(["iterate", f.evalPath, "--max", "1"]);
+  expect(resumed.code, resumed.stderr).toBe(0);
+  expect(resumed.stdout).toContain("resumed");
+  const updated = Bun.YAML.parse(await readFile(ledgerPath, "utf8")) as { iterations: unknown[] };
+  expect(updated.iterations).toHaveLength(3);
+  await writeFile(ledgerPath, "invalid: [\n");
+  const corrupted = await f.run(["iterate", f.evalPath, "--max", "1"]);
+  expect(corrupted.code).not.toBe(0);
+  expect(await readFile(ledgerPath, "utf8")).toBe("invalid: [\n");
+}, 15000);
+
+test("baseline and comparison commands propagate operational failures", async () => {
+  const baseline = await fixture({ mode: "baseline-fail" });
+  const baselineResult = await baseline.run([baseline.evalPath, "--baseline"]);
+  expect(baselineResult.code).toBe(1);
+  const f = await fixture({ mode: "judge-fail" });
+  const comparison = await f.run(["compare", f.evalPath, "--models", "test/pi,test/other"]);
+  expect(comparison.code).toBe(1);
+  await mkdir(join(f.root, "candidate"));
+  await writeFile(join(f.root, "candidate", "SKILL.md"), "CANDIDATE_SKILL");
+  const variant = await f.run(["variant", f.evalPath, "--base", "demo", "--candidate", "candidate"]);
+  expect(variant.code).toBe(1);
+  expect(variant.stdout).not.toContain("Recommended:");
+});
+
+test("failed pi runs do not count as iteration convergence", async () => {
+  const f = await fixture({ mode: "fail", graders: false });
+  const result = await f.run(["iterate", f.evalPath, "--max", "2"]);
+  expect(result.stdout).not.toContain("[CONVERGED]");
+  expect(result.code).toBe(1);
+});
