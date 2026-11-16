@@ -4,7 +4,7 @@ skillcheck は、Agent Skill の本文を blank-slate executor に読ませた�
 
 ## 入力
 
-`<skill>/SKILL.md` と `<skill>/evals/eval.yaml`、`eval.yaml` が指す `tasks/*.yaml` を読む。eval.yaml の `skill` は小文字の kebab-case でなければならない。`config.model` は `provider/model-id` 形式で、明示的に指定されなければならない。`config.timeout_seconds` は正の数、`config.trials_per_task` と `config.workers` は正の整数であること。違反した設定は受け付けない。
+`<skill>/SKILL.md` と `<skill>/evals/eval.yaml`、`eval.yaml` が指す `tasks/*.yaml` を読む。eval.yaml の `skill` は小文字の kebab-case でなければならない。`config.model` は `provider/model-id` 形式で、明示的に指定されなければならない。`config.timeout_seconds` は正の数、`config.trials_per_task` と `config.workers` は正の整数であること。`config.tools` を指定する場合、pi のツール名（英数字・`_`・`*` のみ）の配列でなければならない。違反した設定は受け付けない。
 
 ## 出力
 
@@ -14,7 +14,7 @@ grader の判定は、各 grader の pass 数を全 grader 数で割った passR
 
 ## 実行と採点
 
-executor と LLM judge は、どちらも隔離された pi の print セッションで動く。テキストモードで、ツール・スキル・MCP・拡張・コンテキストファイルを使わない。executor にはスキル本文とシナリオを渡し、judge にはシナリオと出力と rubric を渡す。judge のプロンプトにスキル本文は含まれない。
+executor と LLM judge は、どちらも隔離された pi の print セッションで動く。テキストモードで、スキル・MCP・拡張・コンテキストファイルは使わない。ツールは既定で無効で、`config.tools` を指定したときだけ executor にその allowlist を渡す（`--tools <names>`）。pi のツールは `bash` のような単位で、`curl` と `jq` だけを個別に許可することはできない。LLM judge は `config.tools` の値にかかわらず常にツール無し（`--no-tools`）で、executor に渡したツールを judge が使うことはない。executor にはスキル本文とシナリオを渡し、judge にはシナリオと出力と rubric を渡す。judge のプロンプトにスキル本文は含まれない。
 
 grader は四種類だ。
 

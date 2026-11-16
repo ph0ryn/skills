@@ -50,6 +50,9 @@ interface EvalConfig {
     model?: string;
     parallel?: boolean;
     workers?: number;
+    // Executor-only pi tool allowlist (e.g. ["bash"]). The LLM judge is
+    // always tool-free regardless of this value.
+    tools?: string[];
   };
   metrics?: Metric[];
   graders?: Grader[];
@@ -235,18 +238,25 @@ async function executePi(
   prompt: string,
   model: string,
   timeoutSec: number,
+  tools: readonly string[] = [],
 ): Promise<string> {
   if (typeof model !== "string" || !/^[^\s/]+\/\S+$/.test(model)) {
     throw new Error("config.model must be an explicit pi provider/model ID; see pi --list-models");
   }
   if (!Number.isFinite(timeoutSec) || timeoutSec <= 0) throw new Error("timeout_seconds must be positive");
-  // ponytail: text-only evals; add sandboxed resource fixtures before enabling tools.
+  // pi's --tools replaces the default selection with an allowlist. `bash` is
+  // the whole shell; pi has no per-binary (curl/jq-only) granularity. Only the
+  // executor may receive tools; the LLM judge always goes through the same
+  // boundary with the default empty allowlist.
+  const toolFlags = tools.length > 0 ? ["--tools", tools.join(",")] : ["--no-tools"];
+  const systemPrompt = tools.length > 0
+    ? "You are an executor with a small allowlisted tool set. Follow the instructions in the user message exactly. Use the provided tools only where the instructions require them. Do not introduce yourself or append meta commentary."
+    : "You are a blank-slate executor. Follow the instructions in the user message exactly. Do not introduce yourself, do not append meta commentary, do not invoke external tools.";
   const child = Bun.spawn([
     "pi", "--print", "--mode", "text", "--model", model,
-    "--no-session", "--no-tools", "--no-mcp", "--no-extensions",
+    "--no-session", ...toolFlags, "--no-mcp", "--no-extensions",
     "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-approve",
-    "--system-prompt",
-    "You are a blank-slate executor. Follow the instructions in the user message exactly. Do not introduce yourself, do not append meta commentary, do not invoke external tools.",
+    "--system-prompt", systemPrompt,
   ], {
     stdin: new TextEncoder().encode(prompt),
     stdout: "pipe",
@@ -598,7 +608,7 @@ async function runOneTrial(
   );
   let output = "";
   try {
-    output = await executePi(prompt, model, timeout);
+    output = await executePi(prompt, model, timeout, evalCfg.config?.tools ?? []);
   } catch (e) {
     const message = `[runner-error] ${(e as Error).message}`;
     return {
@@ -892,6 +902,12 @@ async function runEval(
   }
   const timeout = evalCfg.config?.timeout_seconds;
   if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error("timeout_seconds must be positive");
+  const tools = evalCfg.config?.tools;
+  if (tools !== undefined) {
+    if (!Array.isArray(tools) || tools.some((t) => typeof t !== "string" || !/^[A-Za-z0-9_*]+$/.test(t))) {
+      throw new Error("config.tools must be an array of pi tool names, e.g. [bash, read]");
+    }
+  }
   const layout = await resolveLayout(evalPath, evalCfg);
   if (skillOverride && layout.layout === "skill-local") {
     layout.skillDir = join(dirname(layout.skillDir), skillOverride);

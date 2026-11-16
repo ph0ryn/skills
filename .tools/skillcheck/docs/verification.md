@@ -6,7 +6,8 @@
 
 ## 不変条件
 
-- すべての pi 呼び出しに隔離フラグが付く。`--print` / `--mode text` / `--no-session` / `--no-tools` / `--no-mcp` / `--no-extensions` / `--no-skills` / `--no-prompt-templates` / `--no-context-files` / `--no-approve` / `--system-prompt` が必須で、`--output-format` と `--disable-slash-commands` は付かない。
+- すべての pi 呼び出しに共通の隔離フラグが付く。`--print` / `--mode text` / `--no-session` / `--no-mcp` / `--no-extensions` / `--no-skills` / `--no-prompt-templates` / `--no-context-files` / `--no-approve` / `--system-prompt` が必須で、`--output-format` と `--disable-slash-commands` は付かない。
+- ツールフラグは役割で分かれる。judge は常に `--no-tools` で、executor は `config.tools` がなければ `--no-tools`、あれば `--tools <csv>` になる。`config.tools` が executor にだけ効き judge に漏れないこと、不正なツール名が設定時に失敗することを検証する。
 - 実行と採点は同じ pi 境界を通るが、モデルは役割で分かれる。executor は `config.model`、judge は grader の `model` を使う。
 - スキル本文は executor のプロンプトにだけ入り、judge のプロンプトには入らない。judge にはシナリオと出力と rubric が届く。
 - with_skill と without_skill の成果物が別ディレクトリに残り、trial ごとの出力・timing・grading と benchmark の平均が対応する。2 trials × 実行と judge の 2 役割 × 2 config で 8 回の pi 呼び出しになる。

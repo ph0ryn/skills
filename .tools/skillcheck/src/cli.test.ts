@@ -13,7 +13,7 @@ afterEach(async () => {
   }
 });
 
-async function fixture(options: { mode?: string; timeout?: number; graders?: boolean } = {}) {
+async function fixture(options: { mode?: string; timeout?: number; graders?: boolean; tools?: string[] } = {}) {
   const root = await mkdtemp(join(tmpdir(), "skillcheck-test-"));
   temporaryDirs.push(root);
   const bin = join(root, "bin");
@@ -24,7 +24,7 @@ async function fixture(options: { mode?: string; timeout?: number; graders?: boo
   const evalPath = join(skill, "evals", "eval.yaml");
   await writeFile(evalPath, Bun.YAML.stringify({
     name: "demo-eval", skill: "demo",
-    config: { model: "test/pi", trials_per_task: 2, timeout_seconds: options.timeout ?? 3 },
+    config: { model: "test/pi", trials_per_task: 2, timeout_seconds: options.timeout ?? 3, ...(options.tools ? { tools: options.tools } : {}) },
     tasks: ["tasks/*.yaml"],
     graders: options.graders === false ? [] : [
       { name: "self-report", type: "self-report", config: { require_all_phases_ok: true } },
@@ -97,6 +97,35 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   const noMatch = await f.run([f.evalPath, "--task", "missing"]);
   expect(noMatch.code).toBe(2);
 }, 15000);
+
+test("config.tools reaches the executor only; the judge and system prompt stay tool-free", async () => {
+  const f = await fixture({ tools: ["read", "bash"] });
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stderr + result.stdout).toBe(0);
+  const calls = (await readFile(f.callsPath, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  const executions = calls.filter(call => !call.prompt.includes("## evaluated output"));
+  const judgments = calls.filter(call => call.prompt.includes("## evaluated output"));
+  expect(executions).toHaveLength(2);
+  expect(judgments).toHaveLength(2);
+  for (const call of executions) {
+    expect(call.args).toContain("--tools");
+    expect(call.args[call.args.indexOf("--tools") + 1]).toBe("read,bash");
+    expect(call.args).not.toContain("--no-tools");
+    expect(call.args[call.args.indexOf("--system-prompt") + 1]).toContain("allowlisted tool set");
+  }
+  for (const call of judgments) {
+    expect(call.args).toContain("--no-tools");
+    expect(call.args).not.toContain("--tools");
+    expect(call.args[call.args.indexOf("--system-prompt") + 1]).toContain("blank-slate executor");
+  }
+});
+
+test("invalid config.tools is rejected before pi runs", async () => {
+  const f = await fixture({ tools: ["bash --evil", "-write"] });
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stdout + result.stderr).not.toBe(0);
+  expect(result.stderr + result.stdout).toContain("config.tools must be an array");
+});
 
 test("pi failures cannot pass an eval without explicit graders", async () => {
   const f = await fixture({ mode: "fail", graders: false });

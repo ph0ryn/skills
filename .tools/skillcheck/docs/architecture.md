@@ -6,7 +6,9 @@
 
 `executePi` が executor と judge の両方を通る唯一の境界だ。pi の起動引数を組み立て、stdin にプロンプトを渡し、タイムアウトで SIGKILL する。モデル ID と timeout の検証もここで行い、非ゼロ終了をそのままエラーに変換する。実行側は `runOneTrial`、採点側は `gradeLlm` がこの境界を呼ぶ。境界を二分すると隔離条件がずれ、再現性が失われる。
 
-`executePi` が返すのはテキスト応答だけだ。ツール呼び出しやセッションの再利用はしない。
+ツールの allowlist は `executePi` の引数で受け取り、`--tools <csv>` に変換する。空なら `--no-tools` のまま。`runOneTrial` だけが `config.tools` を渡し、`gradeLlm` は渡さないので judge は常にツール無しだ。`--system-prompt` の文言も allowlist の有無で切り替え、ツール有効時に「外部ツールを呼ぶな」と矛盾しないようにする。pi のツールは `bash` 単位で、`curl` と `jq` だけを選ぶ粒度はない。
+
+`executePi` が返すのはテキスト応答だけだ。セッションの再利用はしない。
 
 ## レイアウト解決
 

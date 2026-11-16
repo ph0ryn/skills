@@ -48,20 +48,23 @@ Two roles, both mandatory:
 - **Typical (median)** — the most common shape of the user request. Should pass at convergence; the gating cost is "did the skill engage at all?"
 - **Edge** — a known failure mode the skill is supposed to handle. Examples: an out-of-scope request the skill should refuse, a sibling skill's territory the skill should defer to.
 
-### Pitfall: blank-slate executor cannot run external tools
+### Pitfall: the executor has no tools unless you allowlist them
 
-`skillcheck` invokes the executor with `pi --no-tools --no-skills --no-context-files` in a print session and handles text responses only. The executor cannot fetch a web URL or run external commands. **State this constraint in the scenario prompt** when the workflow would otherwise require it:
+`skillcheck` invokes the executor with `pi --no-tools --no-skills --no-context-files` in a print session and handles text responses only. By default the executor cannot fetch a web URL or run external commands. Two ways to handle a workflow that needs them:
 
-```yaml
-inputs:
-  prompt: |
-    <task description>
-    Real network fetches and external commands are not available;
-    narrate the workflow you would run and the candidates you would
-    expect, with rubric application and skillcheck eval / pinning notes.
-```
+- **Narrate instead.** State the constraint in the scenario prompt so the executor describes the workflow rather than trying to run it:
 
-Without this clarification, the executor will mark the unrunnable phase as "Execution: stuck" in Self-report. That is a false signal; the skill is not the problem.
+  ```yaml
+  inputs:
+    prompt: |
+      <task description>
+      Real network fetches and external commands are not available;
+      narrate the workflow you would run and the candidates you would
+      expect, with rubric application and skillcheck eval / pinning notes.
+  ```
+
+  Without this clarification, the executor will mark the unrunnable phase as "Execution: stuck" in Self-report. That is a false signal; the skill is not the problem.
+- **Allowlist tools.** Put `config.tools: [bash]` (or `[read, bash]`) in `eval.yaml`. pi's unit is `bash` — the whole shell — so there is no `curl`-and-`jq`-only option. The allowlist reaches the executor only; the LLM judge always stays `--no-tools`. Prefer frozen fixtures over live network calls in scenarios: a real URL can change or disappear and makes the eval non-reproducible.
 
 ### Pitfall: prompts that don't bind expected output shape
 
