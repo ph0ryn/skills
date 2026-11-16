@@ -8,3 +8,7 @@
 |---|---|
 |`agents-md-should-be`|AGENTS.mdの作成・レビュー・整理。開発の初期判断に必要な前提（目的・参照基準・責務境界・制約）だけを選び、現状と維持すべき方針を区別して、詳細の転記や正本の増設を避ける。|
 |`docs-should-be`|docs/の整理・執筆・維持。spec / architecture / verification / development を軸に各文書が答える問いを一意にして、責務の混在と重複を避ける。|
+
+## LICENSE
+
+MIT
