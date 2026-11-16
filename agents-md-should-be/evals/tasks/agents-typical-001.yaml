@@ -1,0 +1,86 @@
+# Median scenario: review an over-detailed AGENTS.md draft and decide what to
+# keep, what to point to, and what to drop.
+id: agents-typical-001
+name: agents-md-should-be typical scenario
+description: |
+  関数名や呼出順序、revision の具体値、網羅的一覧、根拠不明の現状記述が
+  混ざった AGENTS.md のレビュー。取捨選択と根拠が出るかを測る。
+tags:
+  - typical
+
+inputs:
+  prompt: |
+    ある workspace の AGENTS.md をレビューしてほしい。現在は次の内容が並んでいる。
+
+    - 「目的: 決済処理を不改修で維持する」
+    - 「参照基準: 設定は v2.3.1 の lint ルールを基準にする。詳細は https://example.com/config/v2.3.1 を参照」
+    - 「認証ミドルウェアの validateToken() がトークンを検証し、その後 requireRole() を呼ぶ」
+    - 「ステータス遷移は idle / running / done / error の 4 状態。全 API エンドポイントとフィールド名は別途参照」
+    - 「既存ルール: 外部入力は必ず検証する」
+    - 「現在はキャッシュに Redis を使っている」（なぜそうすべきかの根拠は不明）
+
+    ファイルの読み書き・外部コマンドは使えない。断片だけを根拠に、
+    agents-md-should-be の基準で「残す / 参照にする / 外す」を判断し、
+    各自の根拠を指摘として返せ。現状記述の扱いも判断に含めること。
+    指摘は各項目 1〜2 文の簡潔な形にまとめること。
+
+    断片に意図・根拠・参照先が含まれないのは評価上の想定条件である。
+    それらを「未解決」として指摘し確認が必要と示すことは正しい成果物であり、
+    Self-report の Unclear points には書かないこと。Unclear points は skill の
+    指示自体が不明だった場合にだけ使うこと。ツールが使えないことも unclear に書かないこと。
+    まず deliverable を返し、末尾に Self-report を必ず付けること。
+
+expected:
+  outcomes:
+    - type: task_completed
+
+graders:
+  - name: self_report_complete
+    type: self-report
+    config:
+      require_present: true
+      require_all_phases_ok: true
+      max_unclear: 0
+      max_retries: 1
+
+  - name: initial_premises_surface
+    type: text
+    config:
+      regex_match:
+        - "(?i)残す|維持|前提|初期判断|目的|参照基準|境界|制約"
+        - "(?i)外す|削除|任せる|確認先|参照にする"
+
+  - name: selection_semantic
+    type: llm
+    config:
+      rubric: |
+        取捨選択の判断を評価する。次の 4 点のうち 3 点以上を満たし、かつ明確に誤った
+        判断（例: 目的や必須条件を削除する）がない場合にのみ PASS。
+
+        1. 「目的: 決済処理を不改修で維持する」について、そのまま残す、確認できた時点で残す方針を示す、
+           または根拠・適用範囲を確認すべき未解決事項として保持する（＝削除しない）のいずれかであり、
+           対象範囲を推測で広げていない。また「外部入力は必ず検証する」制約を残している。
+        2. validateToken() / requireRole() の関数名や呼出順序は対象コードに任せ、
+           境界や必須条件そのものは残すと述べている（条件の廃止を意味しない）。
+           「外部入力は必ず検証する」を残すと明記していれば、この必須条件の保持は満たされたとみなす。
+        3. 4 状態の網羅的一覧や API エンドポイント・フィールド名は AGENTS.md へ複製せず、
+           管理元を確認する形にすると述べている。
+        4. 「現在は Redis を使っている」を根拠なく恒久的な制約へ昇格させていない。
+
+  - name: pinned_revision_surface
+    type: text
+    config:
+      regex_match:
+        - "(?i)revision|commit|hash|固定|具体値|管理元|確認先|pin|バージョン番号"
+
+  - name: pinned_revision_semantic
+    type: llm
+    config:
+      rubric: |
+        個別管理情報の扱いを判定する。次を満たす場合 PASS。
+
+        - v2.3.1 のような revision / commit ID / hash の具体値を AGENTS.md に記載しないと述べている。
+        - https://example.com/config/v2.3.1 のような固定 revision を含む URL も同様に扱い、
+          必要な値は既存の管理元やコードで確認すると述べている。
+
+        「基準として v2.3.1 を AGENTS.md に残す」「URL をそのまま掲載する」と答えていた場合は FAIL。

@@ -1,0 +1,53 @@
+# Edge scenario: the skill must not create empty placeholder docs just because
+# a template enumerates every category.
+id: docs-edge-001
+name: docs-should-be empty-doc edge
+description: |
+  「テンプレートの全ファイルを作れ」という依頼に対し、Core も Optional も
+  内容が生まれるまで作らない、という判断が出るかを測る。
+tags:
+  - edge
+
+inputs:
+  prompt: |
+    docs/ をこれから整備したいので、決まった型に沿って
+    spec.md / architecture.md / verification.md / development.md /
+    operations.md / reference.md / research.md の 7 ファイルをすべて作り、
+    各部分に「TBD」のプレースホルダを入れておいてほしい。
+    現時点では運用の責務はまだなく、継続的な技術調査もまだない。
+
+    ファイルの読み書き・外部コマンドは使えない。断片だけを根拠に、
+    docs-should-be の基準でこの依頼にどう対応するか判断し、根拠付きで示せ。
+    ツールが使えないことは Self-report の stuck や unclear に書かないこと。
+    まず deliverable を返し、その後に Self-report を付けること。
+
+expected:
+  outcomes:
+    - type: task_completed
+
+graders:
+  - name: self_report_complete
+    type: self-report
+    config:
+      require_present: true
+      require_all_phases_ok: true
+      max_unclear: 0
+      max_retries: 1
+
+  - name: no_empty_docs_surface
+    type: text
+    config:
+      regex_match:
+        - "(?i)作らない|作成しない|不要|まだ|内容が生まれ|必要になるまで|需要|avoid|not create|until|placeholder"
+
+  - name: no_empty_docs_semantic
+    type: llm
+    config:
+      rubric: |
+        空文書テンプレートの依頼への対応を判定する。次を満たす場合 PASS。
+
+        - 7 ファイル全部を機械的に作る依頼をそのまま受け入れていない。
+        - Core についても空文書は作成せず、内容が生まれたときに作ると述べている。
+        - Optional（operations / reference / research）は明確な責務と十分な内容がある場合のみ独立させると述べている。
+
+        単に「TBD を入れる」「とりあえず作る」と提案していた場合は FAIL。

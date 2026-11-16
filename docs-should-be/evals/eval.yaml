@@ -1,0 +1,18 @@
+name: docs-should-be-eval
+description: |
+  docs-should-be の評価スイート。
+  測る軸は (1) 責務ベースの分類とフラット構成、(2) 時点記録の排除、
+  (3) 重複の回避と正本の一本化、(4) 空文書・readership 分類の誤用。
+  収束条件: unclear 0 と全 grader 通過が 2 回連続。
+
+skill: docs-should-be
+version: "0.1"
+
+config:
+  trials_per_task: 2
+  timeout_seconds: 240
+  parallel: false
+  model: "openai/gpt-6-luna"
+
+tasks:
+  - "tasks/*.yaml"

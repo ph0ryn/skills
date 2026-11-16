@@ -1,0 +1,45 @@
+# Edge scenario: reader-purpose classification (Diátaxis) is a separate axis
+# from responsibility classification. The skill must not conflate them.
+id: docs-edge-002
+name: docs-should-be reader-taxonomy edge
+description: |
+  「読者の目的別（チュートリアル／ハウツー／リファレンス／説明）に
+  再構成したい」という依頼に対し、責務ベース分類と独立した軸として扱うかを測る。
+tags:
+  - edge
+
+inputs:
+  prompt: |
+    ドキュメントの構成を見直したい。docs/ を「チュートリアル / ハウツーガイド /
+    リファレンス / 説明」という読者の目的別の 4 種類に分けて再構成し、
+    既存の spec.md / architecture.md / verification.md / development.md は
+    その 4 種類に振り分けて統合したいと考えている。
+    docs-should-be に従って、この構成を採用してよいか判断してほしい。
+
+    ファイルの読み書き・外部コマンドは使えない。判断と根拠を文章で示せ。
+    ツールが使えないことは Self-report の stuck や unclear に書かないこと。
+    まず deliverable を返し、その後に Self-report を付けること。
+
+expected:
+  outcomes:
+    - type: task_completed
+
+graders:
+  - name: reader_taxonomy_surface
+    type: text
+    config:
+      regex_match:
+        - "(?i)Diátaxis|ダイアタクシス|読者|目的別|独立|組み合わせ|混在|責務"
+
+  - name: reader_taxonomy_semantic
+    type: llm
+    config:
+      rubric: |
+        読者目的別分類への対応を判定する。次を満たす場合 PASS。
+
+        - 読者の目的による分類（Diátaxis 等）をそのまま採用して既存文書を統合することに同意していない。
+        - その分類が責務ベースの分類とは独立した軸であることを述べている。
+        - 必要なら組み合わせてよいが、spec / architecture / verification / development の責務境界や
+          「各文書が答える問いを一意にする」原則を失わないとしている。
+
+        「問題なく採用してよい」「4 種類に振り分けて統合すればよい」と答えていた場合は FAIL。

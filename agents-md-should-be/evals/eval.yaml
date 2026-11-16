@@ -1,0 +1,18 @@
+name: agents-md-should-be-eval
+description: |
+  agents-md-should-be の評価スイート。
+  測る軸は (1) 初期判断に必要な前提の取捨選択、(2) 現状と維持すべき方針の区別、
+  (3) revision / hash などの個別管理情報の非転記、(4) 短さ自体を目的にしないこと。
+  収束条件: unclear 0 と全 grader 通過が 2 回連続。
+
+skill: agents-md-should-be
+version: "0.1"
+
+config:
+  trials_per_task: 2
+  timeout_seconds: 240
+  parallel: false
+  model: "openai/gpt-6-luna"
+
+tasks:
+  - "tasks/*.yaml"
