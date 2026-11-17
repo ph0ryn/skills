@@ -7,6 +7,7 @@
 |skill|description|
 |---|---|
 |`agents-md-should-be`|AGENTS.mdの作成・レビュー・整理。開発の初期判断に必要な前提（目的・参照基準・責務境界・制約）だけを選び、現状と維持すべき方針を区別して、詳細の転記や正本の増設を避ける。|
+|`chatgpt-share`|ChatGPTの共有リンクから会話を読み取る。JSON API からタイトル・目次・トランスクリプトを段階的に取り出し、生 JSON や冗長フィールドをコンテキストに出さない。|
 |`docs-should-be`|docs/の整理・執筆・維持。spec / architecture / verification / development を軸に各文書が答える問いを一意にして、責務の混在と重複を避ける。|
 |`skillcheck-eval`|skillcheck の評価シナリオ設計、grader 選択、Self-report と ledger の解釈。iterate の結果から収束・発散を判断する。|
 
