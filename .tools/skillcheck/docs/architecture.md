@@ -8,7 +8,7 @@
 
 ツールの allowlist は `executePi` の引数で受け取り、`--tools <csv>` に変換する。空なら `--no-tools` のまま。`runOneTrial` だけが `config.tools` を渡し、`gradeLlm` は渡さないので judge は常にツール無しだ。`--system-prompt` の文言も allowlist の有無で切り替え、ツール有効時に「外部ツールを呼ぶな」と矛盾しないようにする。pi のツールは `bash` 単位で、`curl` と `jq` だけを選ぶ粒度はない。
 
-`executePi` が返すのはテキスト応答だけだ。セッションの再利用はしない。
+`executePi` は `--mode json` の NDJSON を読み、assistant の text ブロックを連結した応答と、各 assistant メッセージの `usage` を合算した token/cost を返す。parse できない行や assistant メッセージが無い場合は失敗にする。テキストモードは token 情報を捨てるため使わない。セッションの再利用はしない。 executor の usage は `TaskTrial`、judge の usage は `GraderResult` に入り、成果物と benchmark に集約される。
 
 ## レイアウト解決
 

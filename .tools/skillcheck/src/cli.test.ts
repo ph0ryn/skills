@@ -36,6 +36,9 @@ async function fixture(options: { mode?: string; timeout?: number; graders?: boo
     expected: { require_self_report: options.graders !== false },
   }));
   const output = "DELIVERABLE\n## Self-report\n### Phase trace\n- Understanding: OK\n- Planning: OK\n- Execution: OK\n- Formatting: OK\n### Unclear points\n(none)\n### Discretionary fill-ins\n(none)\n### Retries\n0\n";
+  const judgeOutput = "PASS: yes\nSCORE: 100\nREASON: checked";
+  const execUsage = { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 150, cost: { total: 0.0015 } };
+  const judgeUsage = { input: 20, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 30, cost: { total: 0.0003 } };
   await writeFile(join(bin, "pi"), `#!/usr/bin/env bun
 import { appendFileSync } from "node:fs";
 const args = process.argv.slice(2);
@@ -43,10 +46,16 @@ const prompt = await Bun.stdin.text();
 appendFileSync(process.env.CALLS, JSON.stringify({ args, prompt }) + "\\n");
 if (process.env.FAKE_PI_MODE === "fail") { console.error("PI_FAILURE"); process.exit(7); }
 if (process.env.FAKE_PI_MODE === "hang") { setInterval(() => {}, 1000); await new Promise(() => {}); }
+if (process.env.FAKE_PI_MODE === "bad-json") { console.log("NOT_JSON"); process.exit(0); }
 const judge = prompt.includes("## evaluated output");
 if (!judge && process.env.FAKE_PI_MODE === "baseline-fail" && !prompt.includes("UNIQUE_SKILL")) { console.error("BASELINE_FAILURE"); process.exit(9); }
 if (judge && process.env.FAKE_PI_MODE === "judge-fail") { console.error("JUDGE_FAILURE"); process.exit(8); }
-console.log(judge ? "PASS: yes\\nSCORE: 100\\nREASON: checked" : ${JSON.stringify(output)});
+const text = judge ? ${JSON.stringify(judgeOutput)} : ${JSON.stringify(output)};
+const usage = judge ? ${JSON.stringify(judgeUsage)} : ${JSON.stringify(execUsage)};
+const message = { role: "assistant", content: [{ type: "text", text }], usage, stopReason: "stop" };
+console.log(JSON.stringify({ type: "message_start", message: { ...message, content: [] } }));
+console.log(JSON.stringify({ type: "message_end", message }));
+console.log(JSON.stringify({ type: "agent_end", messages: [message] }));
 `);
   await writeFile(join(bin, "claude"), "#!/bin/sh\necho 'Claude must not run' >&2\nexit 97\n");
   await chmod(join(bin, "pi"), 0o755);
@@ -72,7 +81,7 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   const calls = (await readFile(f.callsPath, "utf8")).trim().split("\n").map(line => JSON.parse(line));
   expect(calls).toHaveLength(8);
   for (const call of calls) {
-    for (const flag of ["--print", "--mode", "text", "--no-session", "--no-tools", "--no-mcp", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files", "--system-prompt"]) {
+    for (const flag of ["--print", "--mode", "json", "--no-session", "--no-tools", "--no-mcp", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files", "--system-prompt"]) {
       expect(call.args).toContain(flag);
     }
     expect(call.args).not.toContain("--output-format");
@@ -91,8 +100,17 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   const benchmark = JSON.parse(await readFile(join(iteration, "benchmark.json"), "utf8"));
   expect(benchmark.run_summary.with_skill.pass_rate.mean).toBe(1);
   expect(benchmark.run_summary.without_skill.pass_rate.mean).toBe(1);
+  expect(benchmark.run_summary.with_skill.token_usage.total_tokens).toBe(300);
+  expect(benchmark.run_summary.with_skill.token_usage.input).toBe(200);
+  expect(benchmark.run_summary.with_skill.token_usage.output).toBe(100);
+  expect(result.stdout).toContain("TOKENS: executor total=300");
   for (const config of ["with_skill", "without_skill"]) {
     expect(await readdir(join(iteration, "scenario", config))).toEqual(expect.arrayContaining(["output-trial-1.txt", "output-trial-2.txt", "timing.json", "grading.json"]));
+    const timing = JSON.parse(await readFile(join(iteration, "scenario", config, "timing.json"), "utf8"));
+    expect(timing.token_usage.total_tokens).toBe(300);
+    expect(timing.trials[0].token_usage.total_tokens).toBe(150);
+    const grading = JSON.parse(await readFile(join(iteration, "scenario", config, "grading.json"), "utf8"));
+    expect(grading.judge_token_usage.total_tokens).toBe(60);
   }
   const noMatch = await f.run([f.evalPath, "--task", "missing"]);
   expect(noMatch.code).toBe(2);
@@ -133,6 +151,13 @@ test("pi failures cannot pass an eval without explicit graders", async () => {
   expect(result.code, result.stdout + result.stderr).toBe(1);
   expect(result.stdout).toContain("PI_FAILURE");
   expect(result.stdout).toContain("pi exit 7");
+});
+
+test("a malformed pi JSON stream fails instead of yielding an empty output", async () => {
+  const f = await fixture({ mode: "bad-json", graders: false });
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stdout + result.stderr).toBe(1);
+  expect(result.stdout).toContain("non-JSON line");
 });
 
 test("pi is killed at timeout and produces a failed evaluation", async () => {

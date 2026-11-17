@@ -8,13 +8,15 @@ skillcheck は、Agent Skill の本文を blank-slate executor に読ませた�
 
 ## 出力
 
-各タスクの試行ごとに `output-trial-<n>.txt`、`timing.json`、`grading.json` を、with_skill と without_skill の別で残す。配置は `.results/<skill>/iteration-N/<task.id>/<config>/` だ。イテレーションには `benchmark.json` が付き、`run_summary.with_skill` に加えて baseline を走らせた場合は `run_summary.without_skill` と `delta` が入る。反復ループの状態は `evals/ledger.yaml` に残る。
+各タスクの試行ごとに `output-trial-<n>.txt`、`timing.json`、`grading.json` を、with_skill と without_skill の別で残す。配置は `.results/<skill>/iteration-N/<task.id>/<config>/` だ。`timing.json` は executor の `token_usage`（input / output / cache_read / cache_write / reasoning / total_tokens / cost_usd）を試行ごとと合計で持ち、`grading.json` は `judge_token_usage` を持つ。イテレーションには `benchmark.json` が付き、`run_summary.with_skill` の `token_usage` に加えて baseline を走らせた場合は `run_summary.without_skill` と `delta`（total_tokens / cost_usd の差）が入る。反復ループの状態は `evals/ledger.yaml` に残る。
 
 grader の判定は、各 grader の pass 数を全 grader 数で割った passRate として現れる。`expected.output_contains` は常に検査され、指定文字列のうち出力に含まれる割合が点になる。タスクの passRate は試行の平均だ。
 
 ## 実行と採点
 
-executor と LLM judge は、どちらも隔離された pi の print セッションで動く。テキストモードで、スキル・MCP・拡張・コンテキストファイルは使わない。ツールは既定で無効で、`config.tools` を指定したときだけ executor にその allowlist を渡す（`--tools <names>`）。pi のツールは `bash` のような単位で、`curl` と `jq` だけを個別に許可することはできない。LLM judge は `config.tools` の値にかかわらず常にツール無し（`--no-tools`）で、executor に渡したツールを judge が使うことはない。executor にはスキル本文とシナリオを渡し、judge にはシナリオと出力と rubric を渡す。judge のプロンプトにスキル本文は含まれない。
+executor と LLM judge は、どちらも隔離された pi の print セッションで動く。JSON モード（`--mode json`）で、スキル・MCP・拡張・コンテキストファイルは使わない。テキストモードは token/cost を捨てるため使わない。ツールは既定で無効で、`config.tools` を指定したときだけ executor にその allowlist を渡す（`--tools <names>`）。pi のツールは `bash` のような単位で、`curl` と `jq` だけを個別に許可することはできない。LLM judge は `config.tools` の値にかかわらず常にツール無し（`--no-tools`）で、executor に渡したツールを judge が使うことはない。executor にはスキル本文とシナリオを渡し、judge にはシナリオと出力と rubric を渡す。judge のプロンプトにスキル本文は含まれない。
+
+pi の JSON ストリームから assistant の text ブロックを連結して出力とし、各 assistant メッセージの `usage` を合算して記録する。JSON として parse できない行や assistant メッセージが無いストリームは失敗として扱い、空の出力で pass にしない。
 
 grader は四種類だ。
 

@@ -50,7 +50,7 @@ Two roles, both mandatory:
 
 ### Pitfall: the executor has no tools unless you allowlist them
 
-`skillcheck` invokes the executor with `pi --no-tools --no-skills --no-context-files` in a print session and handles text responses only. By default the executor cannot fetch a web URL or run external commands. Two ways to handle a workflow that needs them:
+`skillcheck` invokes the executor with `pi --no-tools --no-skills --no-context-files` in a JSON-mode print session and extracts the assistant text. By default the executor cannot fetch a web URL or run external commands. Two ways to handle a workflow that needs them:
 
 - **Narrate instead.** State the constraint in the scenario prompt so the executor describes the workflow rather than trying to run it:
 
@@ -220,6 +220,10 @@ The methodology lives in the `empirical-prompt-tuning` skill; the CLI itself rea
 `--baseline` runs every task twice per trial (with_skill and without_skill), then prints a Delta line and writes both configs into `iteration-N/<task-id>/`. This is the agentskills.io-style "does the skill body actually improve over a blank-slate model?" check. Skills that add tokens / latency without moving pass rate are visible here in a way they aren't in single-config runs.
 
 Per-iteration cost depends on `config.model` and the number of scenarios/trials. Run iterations sequentially; do not launch parallel `skillcheck` processes against the same eval. Single-task runs (`--task <id>`) are useful for confirming a small change without re-running the whole suite.
+
+### Reading token usage
+
+Each run prints `TOKENS:` per task (executor input/output/total, judge total, combined cost). Files carry the same numbers: `timing.json` → `token_usage` and per-trial `token_usage` for the executor, `grading.json` → `judge_token_usage`, `benchmark.json` → `run_summary.<config>.token_usage` (plus `delta.total_tokens` / `delta.cost_usd` with `--baseline`). Use executor input tokens to compare skill body size across iterations; judge tokens are a grader cost, not a skill cost. Tokens are unavailable for runs made before JSON mode was introduced — there is no historical log to recover.
 
 `trials_per_task: 2` is the floor — a single trial cannot distinguish "the skill is unstable" from "the LLM had a bad sample." Bump to 3 only if you suspect non-determinism on a critical axis.
 

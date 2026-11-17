@@ -6,11 +6,12 @@
 
 ## 不変条件
 
-- すべての pi 呼び出しに共通の隔離フラグが付く。`--print` / `--mode text` / `--no-session` / `--no-mcp` / `--no-extensions` / `--no-skills` / `--no-prompt-templates` / `--no-context-files` / `--no-approve` / `--system-prompt` が必須で、`--output-format` と `--disable-slash-commands` は付かない。
+- すべての pi 呼び出しに共通の隔離フラグが付く。`--print` / `--mode json` / `--no-session` / `--no-mcp` / `--no-extensions` / `--no-skills` / `--no-prompt-templates` / `--no-context-files` / `--no-approve` / `--system-prompt` が必須で、`--output-format` と `--disable-slash-commands` は付かない。
 - ツールフラグは役割で分かれる。judge は常に `--no-tools` で、executor は `config.tools` がなければ `--no-tools`、あれば `--tools <csv>` になる。`config.tools` が executor にだけ効き judge に漏れないこと、不正なツール名が設定時に失敗することを検証する。
 - 実行と採点は同じ pi 境界を通るが、モデルは役割で分かれる。executor は `config.model`、judge は grader の `model` を使う。
 - スキル本文は executor のプロンプトにだけ入り、judge のプロンプトには入らない。judge にはシナリオと出力と rubric が届く。
 - with_skill と without_skill の成果物が別ディレクトリに残り、trial ごとの出力・timing・grading と benchmark の平均が対応する。2 trials × 実行と judge の 2 役割 × 2 config で 8 回の pi 呼び出しになる。
+- executor と judge の token/cost が JSON ストリームの `usage` から集計され、timing.json / grading.json / benchmark.json とコンソールに現れる。不正な JSON 行や assistant メッセージ欠落は空出力で pass にせず失敗する。
 - 実行・judge・baseline の失敗は非ゼロ終了し、pass や CONVERGED に算入されない。タイムアウト 0.1 秒のプロセスは 5 秒未満で終わる。
 - audit は実際の YAML を解析し、name とディレクトリの不一致や不正な frontmatter を error にする。
 - init のテンプレートには `claude` という文字列と `executor:` という設定キーが入らない。iterate は ledger を書き出し、次回起動で読み直す。壊れた ledger は上書きせず失敗する。

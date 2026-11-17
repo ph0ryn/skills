@@ -69,6 +69,49 @@ interface Task {
   graders?: Grader[];
 }
 
+interface PiUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  reasoning: number;
+  totalTokens: number;
+  cost: number;
+}
+
+interface PiResult {
+  text: string;
+  usage: PiUsage;
+}
+
+function emptyUsage(): PiUsage {
+  return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, cost: 0 };
+}
+
+function sumUsage(usages: PiUsage[]): PiUsage {
+  return usages.reduce((acc, u) => ({
+    input: acc.input + u.input,
+    output: acc.output + u.output,
+    cacheRead: acc.cacheRead + u.cacheRead,
+    cacheWrite: acc.cacheWrite + u.cacheWrite,
+    reasoning: acc.reasoning + u.reasoning,
+    totalTokens: acc.totalTokens + u.totalTokens,
+    cost: acc.cost + u.cost,
+  }), emptyUsage());
+}
+
+function usageJson(u: PiUsage) {
+  return {
+    input: u.input,
+    output: u.output,
+    cache_read: u.cacheRead,
+    cache_write: u.cacheWrite,
+    reasoning: u.reasoning,
+    total_tokens: u.totalTokens,
+    cost_usd: Number(u.cost.toFixed(6)),
+  };
+}
+
 interface GraderResult {
   name: string;
   pass: boolean;
@@ -76,6 +119,7 @@ interface GraderResult {
   message?: string;
   error?: boolean;
   durationMs: number;
+  usage?: PiUsage;
 }
 
 interface PhaseEntry {
@@ -105,6 +149,7 @@ interface TaskTrial {
   graders: GraderResult[];
   passRate: number;
   durationMs: number;
+  usage: PiUsage;
 }
 
 interface TaskResult {
@@ -234,12 +279,29 @@ async function nextIterationNumber(resultsDir: string): Promise<number> {
 
 // ---- Executor ------------------------------------------------------------
 
+interface PiJsonEvent {
+  type?: string;
+  message?: {
+    role?: string;
+    content?: Array<{ type?: string; text?: string }>;
+    usage?: {
+      input?: number;
+      output?: number;
+      cacheRead?: number;
+      cacheWrite?: number;
+      reasoning?: number;
+      totalTokens?: number;
+      cost?: { total?: number };
+    };
+  };
+}
+
 async function executePi(
   prompt: string,
   model: string,
   timeoutSec: number,
   tools: readonly string[] = [],
-): Promise<string> {
+): Promise<PiResult> {
   if (typeof model !== "string" || !/^[^\s/]+\/\S+$/.test(model)) {
     throw new Error("config.model must be an explicit pi provider/model ID; see pi --list-models");
   }
@@ -252,8 +314,9 @@ async function executePi(
   const systemPrompt = tools.length > 0
     ? "You are an executor with a small allowlisted tool set. Follow the instructions in the user message exactly. Use the provided tools only where the instructions require them. Do not introduce yourself or append meta commentary."
     : "You are a blank-slate executor. Follow the instructions in the user message exactly. Do not introduce yourself, do not append meta commentary, do not invoke external tools.";
+  // JSON mode is required for usage: text mode discards token/cost data.
   const child = Bun.spawn([
-    "pi", "--print", "--mode", "text", "--model", model,
+    "pi", "--print", "--mode", "json", "--model", model,
     "--no-session", ...toolFlags, "--no-mcp", "--no-extensions",
     "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-approve",
     "--system-prompt", systemPrompt,
@@ -275,7 +338,33 @@ async function executePi(
     if (code !== 0) {
       throw new Error(`pi exit ${code}; stderr=${stderr.slice(0, 500)}; stdout=${stdout.slice(0, 200)}`);
     }
-    return stdout;
+    const usage = emptyUsage();
+    let text = "";
+    let sawAssistant = false;
+    for (const line of stdout.split("\n")) {
+      if (!line.trim()) continue;
+      let ev: PiJsonEvent;
+      try {
+        ev = JSON.parse(line) as PiJsonEvent;
+      } catch {
+        throw new Error(`pi emitted non-JSON line: ${line.slice(0, 120)}`);
+      }
+      if (ev.type !== "message_end" || ev.message?.role !== "assistant") continue;
+      sawAssistant = true;
+      for (const block of ev.message.content ?? []) {
+        if (block?.type === "text" && typeof block.text === "string") text += block.text;
+      }
+      const u = ev.message.usage ?? {};
+      usage.input += u.input ?? 0;
+      usage.output += u.output ?? 0;
+      usage.cacheRead += u.cacheRead ?? 0;
+      usage.cacheWrite += u.cacheWrite ?? 0;
+      usage.reasoning += u.reasoning ?? 0;
+      usage.totalTokens += u.totalTokens ?? 0;
+      usage.cost += u.cost?.total ?? 0;
+    }
+    if (!sawAssistant) throw new Error("pi JSON stream had no assistant message");
+    return { text, usage };
   } finally {
     clearTimeout(timer);
   }
@@ -531,13 +620,16 @@ async function gradeLlm(
   let score = 0;
   let reason = "";
   let error = false;
+  let judgeUsage = emptyUsage();
   try {
     const resp = await executePi(judgePrompt, cfg.model ?? judgeModel, 90);
-    pass = /PASS:\s*yes/i.test(resp);
-    const sm = resp.match(/SCORE:\s*(\d+)/);
+    judgeUsage = resp.usage;
+    const judgeText = resp.text;
+    pass = /PASS:\s*yes/i.test(judgeText);
+    const sm = judgeText.match(/SCORE:\s*(\d+)/);
     if (sm) score = parseInt(sm[1], 10) / 100;
     else score = pass ? 1 : 0;
-    const rm = resp.match(/REASON:\s*(.+)/);
+    const rm = judgeText.match(/REASON:\s*(.+)/);
     reason = rm?.[1]?.trim().slice(0, 240) ?? "";
   } catch (e) {
     error = true;
@@ -550,6 +642,7 @@ async function gradeLlm(
     error,
     message: reason || undefined,
     durationMs: Math.round(performance.now() - start),
+    usage: judgeUsage,
   };
 }
 
@@ -607,14 +700,18 @@ async function runOneTrial(
     `  [${task.id}]${cfgLabel}${trialLabel} executing pi (model=${model}, timeout=${timeout}s)...`,
   );
   let output = "";
+  let usage = emptyUsage();
   try {
-    output = await executePi(prompt, model, timeout, evalCfg.config?.tools ?? []);
+    const result = await executePi(prompt, model, timeout, evalCfg.config?.tools ?? []);
+    output = result.text;
+    usage = result.usage;
   } catch (e) {
     const message = `[runner-error] ${(e as Error).message}`;
     return {
       trial: trialNum, output: message, selfReport: null, passRate: 0,
       graders: [{ name: "_runner", pass: false, score: 0, error: true, message, durationMs: Math.round(performance.now() - start) }],
       durationMs: Math.round(performance.now() - start),
+      usage,
     };
   }
 
@@ -649,6 +746,7 @@ async function runOneTrial(
     graders: graderResults,
     passRate,
     durationMs: Math.round(performance.now() - start),
+    usage,
   };
 }
 
@@ -734,10 +832,12 @@ function printTaskResult(idx: number, total: number, r: TaskResult) {
     }
     if (multi) {
       console.log(
-        `    trial pass_rate=${(trial.passRate * 100).toFixed(0)}% (${trial.durationMs}ms)`,
+        `    trial pass_rate=${(trial.passRate * 100).toFixed(0)}% (${trial.durationMs}ms, tokens=${trial.usage.totalTokens}, cost=$${trial.usage.cost.toFixed(6)})`,
       );
     }
   }
+  const taskUsage = sumUsage(r.trials.map((t) => t.usage));
+  const judgeUsage = sumUsage(r.trials.flatMap((t) => t.graders.map((g) => g.usage).filter((u): u is PiUsage => u !== undefined)));
   if (multi) {
     const totalUnclear = r.trials.reduce(
       (a, t) => a + (t.selfReport?.unclearPoints.length ?? 0),
@@ -749,6 +849,9 @@ function printTaskResult(idx: number, total: number, r: TaskResult) {
   } else {
     console.log(`  pass_rate=${(r.passRate * 100).toFixed(0)}% (${r.durationMs}ms)`);
   }
+  console.log(
+    `  TOKENS: executor total=${taskUsage.totalTokens} (in=${taskUsage.input}, out=${taskUsage.output}), judge total=${judgeUsage.totalTokens}, cost=$${(taskUsage.cost + judgeUsage.cost).toFixed(6)}`,
+  );
   console.log("");
 }
 
@@ -776,12 +879,18 @@ async function persistTaskOutputs(
 
   const durations = result.trials.map((t) => t.durationMs);
   const timingMean = durations.reduce((a, x) => a + x, 0) / Math.max(1, durations.length);
+  const executorUsage = sumUsage(result.trials.map((t) => t.usage));
   await writeFile(
     join(taskDir, "timing.json"),
     JSON.stringify(
       {
         duration_ms_mean: Math.round(timingMean),
-        trials: result.trials.map((t) => ({ trial: t.trial, duration_ms: t.durationMs })),
+        token_usage: usageJson(executorUsage),
+        trials: result.trials.map((t) => ({
+          trial: t.trial,
+          duration_ms: t.durationMs,
+          token_usage: usageJson(t.usage),
+        })),
       },
       null,
       2,
@@ -798,11 +907,13 @@ async function persistTaskOutputs(
     }))
   );
   const passed = assertion_results.filter((a) => a.passed).length;
+  const judgeUsage = sumUsage(result.trials.flatMap((t) => t.graders.map((g) => g.usage).filter((u): u is PiUsage => u !== undefined)));
   await writeFile(
     join(taskDir, "grading.json"),
     JSON.stringify(
       {
         assertion_results,
+        judge_token_usage: usageJson(judgeUsage),
         summary: {
           passed,
           failed: assertion_results.length - passed,
@@ -835,6 +946,7 @@ function stats(rs: TaskResult[]) {
       mean: Math.round(mean(durs)),
       stddev: Math.round(stddev(durs)),
     },
+    token_usage: usageJson(sumUsage(rs.flatMap((r) => r.trials.map((t) => t.usage)))),
   };
 }
 
@@ -853,6 +965,8 @@ async function writeBenchmark(
     benchmark.delta = {
       pass_rate: Number((ws.pass_rate.mean - bs.pass_rate.mean).toFixed(3)),
       duration_ms: ws.duration_ms.mean - bs.duration_ms.mean,
+      total_tokens: ws.token_usage.total_tokens - bs.token_usage.total_tokens,
+      cost_usd: Number((ws.token_usage.cost_usd - bs.token_usage.cost_usd).toFixed(6)),
     };
   }
   const outFile = join(iterDir, "benchmark.json");
