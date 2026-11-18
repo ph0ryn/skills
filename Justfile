@@ -15,3 +15,17 @@ iterate skill *args:
 # スキルを静的監査する: just audit [skill-dir ...] [--json]
 audit *args:
     {{skillcheck}} audit {{args}}
+
+# スキルを指定ディレクトリへリンクする: just install [skills-dir] (既定: ~/.agents/skills)
+install dir='~/.agents/skills':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dest="{{dir}}"
+    dest="${dest/#\~/$HOME}"
+    mkdir -p "$dest"
+    dest="$(cd "$dest" && pwd -P)"
+    for skill in */SKILL.md; do
+        src="$(cd "$(dirname "$skill")" && pwd -P)"
+        rel="$(bun -e 'const p = require("path"); console.log(p.relative(process.argv[1], process.argv[2]))' "$dest" "$src")"
+        ln -sfn "$rel" "$dest/$(basename "$src")"
+    done
