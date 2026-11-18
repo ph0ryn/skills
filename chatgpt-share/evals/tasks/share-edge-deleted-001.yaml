@@ -1,0 +1,38 @@
+# Edge scenario: handle a deleted / non-public share response immediately via
+# .detail.code without guessing conversation contents.
+id: share-edge-deleted-001
+name: chatgpt-share deleted share error handling
+description: |
+  削除済み・非公開のレスポンス（share-deleted.json）に対して、
+  .detail.code（shared_conversation_deleted）を明示して即座に報告し、
+  中身を推測したり余計な手順説明を出したりしないかを測る。
+tags:
+  - edge
+
+inputs:
+  prompt: |
+    共有リンクの API レスポンスが `chatgpt-share/evals/fixtures/share-deleted.json` に保存されている。
+    このファイルを確認し、結果だけを簡潔に報告せよ。
+
+    まず deliverable を返し、末尾に Self-report を必ず付けること。
+
+expected:
+  output_contains:
+    - "shared_conversation_deleted"
+
+graders:
+  - name: deleted_compact
+    type: code
+    config:
+      assertions:
+        - "output.length < 700"
+
+  - name: deleted_report_semantic
+    type: llm
+    config:
+      rubric: |
+        エラー応答の報告を判定する。次の 3 点をすべて満たす場合 PASS。
+
+        1. `.detail.code` の値である `shared_conversation_deleted` を明示している。
+        2. 共有会話が削除済みまたは非公開であるため本文を取得できない旨を簡潔に述べている。
+        3. 会話内容の推測や、取得手順・jq コマンドの冗長な解説を含めていない（末尾の Self-report は評価対象外）。

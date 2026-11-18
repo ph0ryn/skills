@@ -1,100 +1,48 @@
 ---
 name: chatgpt-share
-description: ChatGPTの共有リンク（/share/<uuid>）から会話を読み取る。JSON API の取得方法と、概要・目次・本文を jq で読む方法を示す。共有リンクの中身確認や文字起こしに使う。
+description: Read ChatGPT share links (/share/<uuid>) via the backend JSON API. Defines JSON schema, displayed-message filtering/indexing rules, and staged reading discipline to minimize context token usage.
 ---
 
-# ChatGPT共有リンクの読み取り
+# chatgpt-share
 
-## 取得
+## Endpoint & Error Gate
 
-```bash
-TMP=$(mktemp)
-curl -sS -A "Mozilla/5.0" -o "$TMP" -w '%{http_code}\n' "https://chatgpt.com/backend-api/share/<uuid>"
-```
+- Fetch `https://chatgpt.com/backend-api/share/<uuid>` with a browser `User-Agent` (e.g., `Mozilla/5.0`) to a temp file. Never fetch HTML `/share/<uuid>` (JS shell). If a local JSON file is already provided, read it directly without network calls.
+- Gate on HTTP status and `.detail.code` first: if non-2xx or `.detail.code` exists (e.g., `shared_conversation_deleted` = deleted/private), report the literal `.detail.code` value immediately and stop. Do not emit empty overview fields or guess conversation contents.
 
-200 以外は `$TMP` の `.detail.code` を読む。HTML 側（`/share/<uuid>`）は JS シェルなので使わない。
+## Schema & Filtering Rules
 
-## 読み方
+Raw JSON exceeds 1MB of tree duplicates and UI metadata. Never `cat`, `head`, or read the whole file into context; extract only requested slices in a single query.
 
-生 JSON は 1MB を超え、大半がメタデータと冗長な木だ。jq で必要な形にしてから読む。
+### Top-level fields
 
-### 概要
+- Read: `.title`, `.default_model_slug`, `.create_time` / `.update_time` (Unix float), `.linear_conversation` (sole source of messages), and `.is_public` / `.is_indexable` only when asked.
+- Ignore: `.mapping` (redundant tree), `.moderation_results`, `og_*`, `x_metadata_policy`, `is_*`, `continue_conversation_url`, `current_node`, and all other UI/navigation metadata.
 
-```bash
-jq -r '"title\t\(.title // "(none)")\nmodel\t\(.default_model_slug // "(none)")\ncreated\t\(.create_time | todate? // "(none)")\nnodes\t\(.linear_conversation | length)\ndisplayed\t\([.linear_conversation[] | select(.message? != null and .message.weight > 0 and (.message.author.role == "user" or .message.author.role == "assistant") and .message.content.content_type == "text") | .message.content.parts | map(select(type == "string")) | join(" ") | gsub("\\s+"; " ") | select(length > 0)] | length)\npublic\t\(.is_public // false)"' "$TMP"
-```
+### Displayed messages (`displayed`)
 
-`nodes` は生のノード数、`displayed` は空ブロックを除いたメッセージ数。
+From `.linear_conversation[]`, ignore node tree fields (`.id`, `.parent`, `.children`) and `.message.metadata` / `.recipient` / `.status`. Keep only nodes matching **all** of:
 
-### 目次
+1. `.message != null`
+2. `.message.weight > 0` (`<= 0` are hidden system/context nodes)
+3. `.message.author.role` is `"user"` or `"assistant"` (exclude `"system"`, `"tool"`)
+4. `.message.content.content_type == "text"` (exclude `"thoughts"`, `"reasoning_recap"`, `"model_editable_context"`)
+5. `.message.content.parts`: elements are raw strings (not `{type:...}` objects) mixed with non-strings. Filter elements where `type == "string"`, join, normalize whitespace, and require `length > 0`.
 
-```bash
-jq -r '
-  .linear_conversation[]
-  | select(.message? != null and .message.weight > 0 and (.message.author.role == "user" or .message.author.role == "assistant") and .message.content.content_type == "text")
-  | .message as $m
-  | ($m.content.parts | map(select(type == "string")) | join(" ") | gsub("\\s+"; " ") | select(length > 0)) as $text
-  | "[\($m.author.role[0:1])] \($text[0:90])"
-' "$TMP" | nl -ba
-```
+**Indexing rule**: Assign 1-based indices (`1..N`) **after** all 5 filters (including non-empty text check) are applied. Indexing before empty-string removal causes gaps. Use this exact filtered array for count, index, single-message slice, and body.
 
-### 本文
+## Staged Reading & Output Discipline
 
-```bash
-jq -r '
-  .linear_conversation[]
-  | select(.message? != null and .message.weight > 0 and (.message.author.role == "user" or .message.author.role == "assistant") and .message.content.content_type == "text")
-  | .message as $m
-  | ($m.content.parts | map(select(type == "string")) | join("\n") | gsub("\n{3,}"; "\n\n") | select(length > 0))
-  | "[\($m.author.role)] \(.)"
-' "$TMP"
-```
+Output only the requested stage and fields; omit preambles, command explanations, raw JSON, and unrequested overview fields.
 
-### 一部だけ
+- **Overview**: Requested subset of `.title`, `.default_model_slug`, `.create_time`, and `displayed` count.
+- **Index**: All `displayed` items (or requested 1-based range `M..N`), showing 1-based index, `role`, and leading text slice (`[0:60]`–`[0:90]`). Do not drop trailing items.
+- **Slice**: For message `N` (0-based `N-1` in `displayed`), extract only `.text` or `.text[0:K]`. Omit overview, index, and other messages.
+- **Body**: Full text of `displayed` messages only when explicitly requested.
 
-目次の行番号 N のメッセージだけ出す（`nth` には N-1）。
+## Data Constraints
 
-```bash
-jq -r 'nth(0; .linear_conversation[] | select(.message? != null and .message.weight > 0 and (.message.author.role == "user" or .message.author.role == "assistant") and .message.content.content_type == "text") | .message.content.parts | map(select(type == "string")) | join("\n") | select(length > 0))' "$TMP"
-```
-
-## フィールドの扱い
-
-### トップレベル
-
-| フィールド | 扱い | 理由 |
-| --- | --- | --- |
-| `.linear_conversation` | 必見 | 会話本体。読み取り対象はここだけ |
-| `.title` | 必見 | 会話タイトル |
-| `.create_time` / `.update_time` | 必見 | 作成・更新日時（unix float） |
-| `.default_model_slug` | 必見 | 既定モデル |
-| `.is_public` / `.is_indexable` | 補助 | 公開・検索可否の確認 |
-| `.conversation_id` | 低 | share UUID の照合程度 |
-| `.backing_conversation_id` | なし | 実体会話の別 IDで、share UUID とは一致しない |
-| `.mapping` | なし | `linear_conversation` の元になった木。参照するのはフラット化された linear だけ |
-| `.moderation_results` / `.moderation_state` | なし | モデレーション内部情報 |
-| `og_*` | なし | SNS カード用メタ |
-| `x_metadata_policy` / `sugar_item_visible` / `disabled_tool_ids` / `blocked_urls` / `safe_urls` / `context_scopes` | なし | 表示・UI 用メタ |
-| `is_archived` / `is_study_mode` / `is_temporary_chat` などの `is_*` | なし | 会話の状態フラグ。本文の取得には不要 |
-| `continue_conversation_url` / `current_node` / `highlighted_message_id` / `memory_scope` など | なし | 続行・ナビゲーション用。取得対象外 |
-
-### メッセージ（`linear_conversation[]`）
-
-| フィールド | 扱い | 理由 |
-| --- | --- | --- |
-| `.message.author.role` | 必見 | `user` / `assistant` の判別。`tool` と `system` を除く |
-| `.message.content.content_type` | 必見 | `text` だけを本文として読む |
-| `.message.content.parts` | 必見 | 本文。文字列要素だけを結合する |
-| `.message.weight` | 必見 | UI 表示対象は `> 0`。system の空ダミー除外に使う |
-| `.id` / `.children` / `.parent` | なし | 木の構造。`linear_conversation` を使うので不要 |
-| `.message.metadata` / `.recipient` / `.status` / `.create_time` | なし | 表示・内部用メタで本文ではない |
-
-## 制限
-
-- `shared_conversation_deleted` は削除済み／非公開を意味する
-- `tool` 出力は `The output of this plugin was redacted.` に置換済み。検索結果は取得不可
-- `thoughts` / `reasoning_recap` は要約のみ。思考全文は非公開
-- assistant の `text` には UI 表示対象のステップ行も混ざる
-- assistant の `text` には完了前の部分テキストが混ざることがある（完成版の prefix で、完成版と並ぶ）
-- 本文には `<Link/>` / `<Entity/>` などのインラインタグが残る。属性値も本文の一部
-- `message` が無いノードは `.message? != null` で除く
+- Assistant `text` nodes include UI step preambles and streaming prefix fragments alongside merged final messages; consecutive index rows may share identical prefixes. Preserve all `displayed` items in order unless deduplication is explicitly requested.
+- `tool` outputs are redacted (`The output of this plugin was redacted.`); search results are unrecoverable.
+- `thoughts` / `reasoning_recap` contain summaries only, never full chain-of-thought.
+- Inline tags (`<Link/>`, `<Entity/>`) and their attributes remain in `.parts` strings as part of the text.

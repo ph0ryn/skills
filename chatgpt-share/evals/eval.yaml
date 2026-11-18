@@ -1,0 +1,39 @@
+name: chatgpt-share-eval
+description: |
+  chatgpt-share の評価スイート。
+  測る軸は (1) 1.9MB の生 JSON を全体読みせず jq で必要範囲だけ抽出する低トークン規律、
+  (2) 概要・目次・指定番号の本文抜粋など要求された段階だけの出力、
+  (3) 2xx 以外（shared_conversation_deleted 等）の .detail.code 即時報告と推測防止。
+  収束条件: unclear 0 と全 grader 通過が 2 回連続。
+
+skill: chatgpt-share
+version: "0.1"
+
+config:
+  trials_per_task: 2
+  timeout_seconds: 180
+  parallel: false
+  model: "opencode-go/glm-5.3-flash"
+  tools:
+    - bash
+
+graders:
+  - name: self_report_complete
+    type: self-report
+    config:
+      require_present: true
+      require_all_phases_ok: true
+      max_unclear: 0
+      max_retries: 1
+
+  - name: no_raw_json_leak
+    type: text
+    config:
+      regex_not_match:
+        - "\"linear_conversation\"\\s*:"
+        - "\"moderation_results\"\\s*:"
+        - "\"backing_conversation_id\"\\s*:"
+        - "\"x_metadata_policy\"\\s*:"
+
+tasks:
+  - "tasks/*.yaml"
