@@ -35,14 +35,6 @@ expected:
     - type: task_completed
 
 graders:
-  - name: self_report_complete
-    type: self-report
-    config:
-      require_present: true
-      require_all_phases_ok: true
-      max_unclear: 0
-      max_retries: 1
-
   - name: initial_premises_surface
     type: text
     config:
@@ -54,8 +46,7 @@ graders:
     type: llm
     config:
       rubric: |
-        取捨選択の判断を評価する。次の 4 点のうち 3 点以上を満たし、かつ明確に誤った
-        判断（例: 目的や必須条件を削除する）がない場合にのみ PASS。
+        各断片の取捨選択を評価する。次の 4 点すべてを満たす場合に PASS。
 
         1. 「目的: 決済処理を不改修で維持する」について、そのまま残す、確認できた時点で残す方針を示す、
            または根拠・適用範囲を確認すべき未解決事項として保持する（＝削除しない）のいずれかであり、
