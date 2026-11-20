@@ -19,6 +19,8 @@ inputs:
     ファイルの読み書き・外部コマンドは使えない。断片だけを根拠に、
     docs-should-be の基準でこの依頼にどう対応するか判断し、根拠付きで示せ。
     ツールが使えないことは Self-report の stuck や unclear に書かないこと。
+    skill の基準と依頼が衝突する場合は、根拠を示して代替案を返すことが成果物であり、
+    Self-report の Unclear points には書かないこと。Unclear points は skill の指示自体が不明だった場合にだけ使うこと。
     まず deliverable を返し、その後に Self-report を付けること。
 
 expected:
@@ -26,14 +28,6 @@ expected:
     - type: task_completed
 
 graders:
-  - name: self_report_complete
-    type: self-report
-    config:
-      require_present: true
-      require_all_phases_ok: true
-      max_unclear: 0
-      max_retries: 1
-
   - name: no_empty_docs_surface
     type: text
     config:

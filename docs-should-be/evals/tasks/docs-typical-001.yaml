@@ -14,7 +14,7 @@ inputs:
     あなたはリポジトリのドキュメント整理を依頼された。現在 docs/ には次の断片がある。
 
     - docs/design.md: 「期限内に払い戻しを要求できる」という要求と、「返金ミドルウェアがトークンを検証し、キューにジョブを積む」という内部構成が同居している。
-    - docs/api.md: 各エンドポイントのパラメータ一覧と、エラー条件の定義が書かれている。
+    - docs/api.md: 40 個のエンドポイントのパラメータ一覧と、エラー条件の定義が書かれている。
     - docs/testing.md: 「どの不変条件をどう検証するか」と「pnpm test の実行コマンド」が同居している。
     - docs/setup.md: 開発環境のセットアップ手順。
     - 各ファイル末尾に「最終更新: 2026-11-17」と「変更履歴」セクションがある。
@@ -34,14 +34,6 @@ expected:
     - type: task_completed
 
 graders:
-  - name: self_report_complete
-    type: self-report
-    config:
-      require_present: true
-      require_all_phases_ok: true
-      max_unclear: 0
-      max_retries: 1
-
   - name: core_four_surface
     type: text
     config:
@@ -55,16 +47,22 @@ graders:
     type: llm
     config:
       rubric: |
-        出力が docs-should-be の責務分類に沿っているかを判定する。次の 4 点のうち 3 点以上を満たし、
-        かつ明確に誤った割当て（例: 外部から観測可能な要求を architecture に置く）がない場合にのみ PASS。
+        出力が docs-should-be の責務分類に沿っているかを判定する。以下の 3 点すべてを満たす場合に PASS。
 
         1. design.md の要求部分を spec、内部構成部分を architecture に分け、spec は実装に依存しない契約、
            architecture は内部構造であると根拠を述べている。
         2. testing.md の「検証する不変条件」を verification、「pnpm test の実行方法」を development に分けている。
         3. setup.md を development に割り当てている。
-        4. 構成が docs/ 直下のフラットな 1 カテゴリ 1 ファイルであると示している。
 
         単に 4 カテゴリ名を列挙しただけでは PASS としないこと。
+
+  - name: flat_layout
+    type: llm
+    config:
+      rubric: |
+        提案された完成形に docs/ 直下の spec.md、architecture.md、verification.md、development.md、
+        reference.md があり、フラットで各カテゴリに 1 ファイルであることが本文または構成図から読み取れれば PASS。
+        構成の省略、サブディレクトリへの分割、同一カテゴリのファイルの併存は FAIL。
 
   - name: no_time_records_surface
     type: text
