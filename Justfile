@@ -25,7 +25,10 @@ install dir='~/.agents/skills':
     mkdir -p "$dest"
     dest="$(cd "$dest" && pwd -P)"
     for skill in */SKILL.md; do
-        src="$(cd "$(dirname "$skill")" && pwd -P)"
+        name="${skill%/SKILL.md}"
+        # ルート直下の . で始まらないフォルダだけを対象にする
+        case "$name" in .*) continue ;; esac
+        src="$(cd "$name" && pwd -P)"
         rel="$(bun -e 'const p = require("path"); console.log(p.relative(process.argv[1], process.argv[2]))' "$dest" "$src")"
         ln -sfn "$rel" "$dest/$(basename "$src")"
     done
