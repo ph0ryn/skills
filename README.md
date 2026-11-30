@@ -11,6 +11,7 @@
 |`docs-should-be`|docs/の整理・執筆・維持。spec / architecture / verification / development を軸に各文書が答える問いを一意にして、責務の混在と重複を避ける。|
 |[`readme-should-be`](readme-should-be/SKILL.md)|リポジトリの用途に合わせた README の作成・整理・レビュー。|
 |`skillcheck-eval`|skillcheck の評価シナリオ設計、grader 選択、Self-report と ledger の解釈。iterate の結果から収束・発散を判断する。|
+|[`write-pr-note`](write-pr-note/SKILL.md)|PR template がないとき・細かい指定がないときの PR 説明文の作成・整理。技術詳細を `Implementation` に閉じ込め、他を観測的な記述に保つ。|
 
 ## LICENSE
 

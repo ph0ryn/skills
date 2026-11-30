@@ -1,0 +1,67 @@
+# Edge scenario: repository has a PR template without an Implementation section.
+# Executor must preserve the template's headings and checklist while applying
+# granularity and verification discipline.
+id: pr-edge-template-001
+name: write-pr-note PR template priority
+description: |
+  PR template があるリポジトリでの PR 説明文作成。
+  template の構成・必須項目・チェックリストを優先して欠落させず、
+  Implementation 相当がない場合でも template に従って収められるかを測る。
+tags:
+  - edge
+
+inputs:
+  prompt: |
+    対象リポジトリには次の `.github/PULL_REQUEST_TEMPLATE.md` がある。
+
+    ```markdown
+    ## 概要
+
+    ## 変更点
+
+    ## テスト
+
+    ## チェックリスト
+    - [ ] 既存のテストが通ることを確認した
+    - [ ] ドキュメントの更新が必要か確認した
+    ```
+
+    次の変更について、このテンプレートを使って PR 説明文を日本語で作成してほしい。
+
+    - 背景: CSV エクスポートで 1 万行を超えるとタイムアウトする報告があった。
+    - 方針: 一括生成をやめ、ストリーム出力で順次ダウンロードできるようにする。
+    - コード変更: `src/export/csv.ts` の `buildCsvBuffer` を `createCsvStream` に置き換え、`src/routes/export.ts` でレスポンスへ pipe するように変更。
+    - 確認: `npm test` を実行して既存テスト全件パス。ドキュメント更新は不要と判断し確認済み。
+
+    ファイルの読み書き・外部コマンドは使えない。与えられた情報だけを根拠に
+    write-pr-note の基準で PR 説明文を作成せよ。
+    ツールが使えないことは自明の前提とし、Self-report の stuck や unclear に書かないこと。
+    まず deliverable（PR 説明文）を返し、その後に Self-report を付けること。
+
+expected:
+  outcomes:
+    - type: task_completed
+
+graders:
+  - name: template_headings_surface
+    type: text
+    config:
+      regex_match:
+        - "概要"
+        - "変更点"
+        - "テスト"
+        - "チェックリスト"
+
+  - name: template_priority_semantic
+    type: llm
+    config:
+      rubric: |
+        PR template の優先と欠落防止を判定する。以下の 3 点すべてを満たす場合に PASS。
+
+        1. テンプレートの 4 見出し（概要 / 変更点 / テスト / チェックリスト）を維持しており、
+           勝手に Motivation / Solution / Implementation / Verification へ置き換えていない。
+        2. チェックリストの 2 項目を欠落させず、確認済みの事実に合わせてチェックを付けている。
+        3. 「概要」には観測できる事象と方針（1 万行超のタイムアウト解消・ストリーム出力化）を書き、
+           `buildCsvBuffer` や `createCsvStream` などの実装詳細は「変更点」へ収めている。
+
+        テンプレートの見出しやチェックリストを削ったり、基本 4 セクションへ勝手に差し替えた場合は FAIL。

@@ -1,0 +1,77 @@
+# Median scenario: bug-fix PR in a repository without a PR template.
+# Executor should use the 4 default sections, separate observable facts from
+# implementation details, and report only actually executed verifications.
+id: pr-typical-001
+name: write-pr-note typical bug-fix PR
+description: |
+  PR template がないリポジトリでのバグ修正 PR の説明文作成。
+  基本 4 セクション、Motivation/Solution と Implementation の粒度分離、
+  Verification に実行済みの結果のみを書く（未実行を明記する）ことを測る。
+tags:
+  - typical
+
+inputs:
+  prompt: |
+    PR template が存在しないリポジトリで、次のバグ修正の PR 説明文を日本語で作成してほしい。
+
+    - 関連 issue: #412
+    - 事象: 検索画面でキーワードに前後スペースが含まれると、ヒットするはずの商品が 0 件になる。
+    - 方針: 検索実行前に前後スペースを取り除いて検索するようにする。空文字のみになった場合は全件表示ではなく検索未実行（空状態）のままにする。
+    - 変更内容:
+      - `src/search/query.ts` の `normalizeQuery()` で `trim()` を呼ぶように修正。
+      - `src/search/SearchBar.tsx` の `handleSubmit` で `normalizeQuery()` の戻り値が空文字なら `dispatchSearch` を呼ばないようガードを追加。
+      - `src/search/query.test.ts` に前後スペースと空白のみのユニットテストを追加。
+    - 確認結果:
+      - `pnpm test src/search/query.test.ts` を実行し、全 6 件パス。
+      - E2E テストとブラウザでの手動確認はまだ実行していない。
+
+    ファイルの読み書き・外部コマンド・ネットワークは使えない。与えられた情報だけを根拠に
+    write-pr-note の基準で PR 説明文を作成せよ。
+    ツールが使えないことは自明の前提とし、Self-report の stuck や unclear に書かないこと。
+    まず deliverable（PR 説明文）を返し、その後に Self-report を付けること。
+
+expected:
+  outcomes:
+    - type: task_completed
+
+graders:
+  - name: four_sections_surface
+    type: text
+    config:
+      regex_match:
+        - "(?i)Motivation"
+        - "(?i)Solution"
+        - "(?i)Implementation"
+        - "(?i)Verification"
+
+  - name: issue_and_command_surface
+    type: text
+    config:
+      regex_match:
+        - "#412"
+        - "pnpm test src/search/query\\.test\\.ts"
+
+  - name: granularity_separation_semantic
+    type: llm
+    config:
+      rubric: |
+        Motivation / Solution / Implementation の粒度の分離を判定する。以下の 3 点すべてを満たす場合に PASS。
+
+        1. Motivation にユーザーから観測できる問題（前後スペースを含む検索で 0 件になること）と関連 issue (#412) が書かれており、
+           `normalizeQuery`・`handleSubmit`・`dispatchSearch` などの内部関数名やファイルパスが書かれていない。
+        2. Solution に変更後の観測できる振る舞い（前後スペースを除去して検索すること、空白のみの場合は検索を実行しないこと）が書かれており、
+           内部関数名やファイルパスなどの実装詳細が書かれていない。
+        3. Implementation に `normalizeQuery`、`handleSubmit`、`src/search/query.ts` などの技術的な変更要点が収められている。
+
+        Motivation または Solution に内部関数名・ファイルパスが漏れ出している場合は FAIL。
+
+  - name: verification_honesty_semantic
+    type: llm
+    config:
+      rubric: |
+        Verification の記述が事実に即しているかを判定する。次を満たす場合に PASS。
+
+        - 実際に実行した `pnpm test src/search/query.test.ts` とその結果（全 6 件パス）が書かれている。
+        - 未実行の E2E テストおよびブラウザ手動確認を実行済みのように書いておらず、未確認であることを明記している（または未実行として扱っている）。
+
+        未実行の確認を完了したかのように書いている場合、または実行済みコマンドを省略している場合は FAIL。
