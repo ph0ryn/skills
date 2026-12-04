@@ -1,0 +1,10 @@
+name: explain-code-eval
+description: PR 本文、補足コメント、レビューへの返信を書き分ける力を、読者に伝わる内容と構成で評価する。
+skill: explain-code
+version: "0.1"
+config:
+  trials_per_task: 1
+  timeout_seconds: 240
+  model: "opencode-go/glm-5.3-flash"
+tasks:
+  - "tasks/*.yaml"
