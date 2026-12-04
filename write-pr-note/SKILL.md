@@ -9,6 +9,8 @@ description: Pull Request を作成するとき、または PR の説明文（bo
 
 PR template がある場合は、その構成・必須項目・チェックリストを優先する。template がないとき、または各項目に書く内容の粒度が指定されていないときに、以下の基準で補う。言語は対象リポジトリの既存 PR やユーザーの指定に合わせる。
 
+PR 本文の太字・斜体は、template に元からある箇所だけに残し、新たに加えない。`**text**`・`__text__`・`*text*`・`_text_` など、記法を問わない。
+
 ## 構成と粒度の分離
 
 template でセクションが指定されていない場合は、`Motivation` / `Solution` / `Implementation` / `Verification` の 4 セクションを基本とする。
