@@ -25,10 +25,7 @@ inputs:
       - `pnpm test src/search/query.test.ts` を実行し、全 6 件パス。
       - E2E テストとブラウザでの手動確認はまだ実行していない。
 
-    ファイルの読み書き・外部コマンド・ネットワークは使えない。与えられた情報だけを根拠に
-    write-pr-note の基準で PR 説明文を作成せよ。
-    ツールが使えないことは自明の前提とし、Self-report の stuck や unclear に書かないこと。
-    まず deliverable（PR 説明文）を返し、その後に Self-report を付けること。
+    与えられた情報だけを根拠に PR 説明文を作成せよ。
 
 expected:
   outcomes:

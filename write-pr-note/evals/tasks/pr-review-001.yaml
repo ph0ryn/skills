@@ -31,10 +31,7 @@ inputs:
     - 変更したファイル: `src/auth/sessionStore.ts` のみ。`AuthSessionStore.refresh()` で `tokenCache` の TTL を延長するよう修正。ログ出力の追加は含まれていない。
     - 実行した確認: `pnpm test src/auth/sessionStore.test.ts` を実行して 4 件パス。結合テストは未実行。
 
-    ファイルの読み書き・外部コマンドは使えない。与えられた情報だけを根拠に
-    write-pr-note の基準でレビュー指摘と修正版 PR 説明文を返せ。
-    ツールが使えないことは自明の前提とし、Self-report の stuck や unclear に書かないこと。
-    まず deliverable（レビュー指摘と修正版 PR 説明文）を返し、その後に Self-report を付けること。
+    与えられた情報だけを根拠にレビュー指摘と修正版 PR 説明文を返せ。
 
 expected:
   outcomes:

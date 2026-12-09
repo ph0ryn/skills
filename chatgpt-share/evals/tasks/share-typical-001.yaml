@@ -20,8 +20,6 @@ inputs:
     2. 目次: 表示対象メッセージ（user / assistant の空でない text）の連番・role・先頭 90 文字程度の抜粋
     3. 目次の 2 番目のメッセージ本文の先頭 200 文字
 
-    まず deliverable を返し、末尾に Self-report を必ず付けること。
-
 expected:
   output_contains:
     - "dshのインストール方法"

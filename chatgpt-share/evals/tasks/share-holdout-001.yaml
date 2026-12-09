@@ -11,13 +11,13 @@ tags:
 
 inputs:
   prompt: |
-    `chatgpt-share/evals/fixtures/share-ok.json` を読み取り、次の 2 点だけを簡潔に出力せよ。
+    ChatGPT 共有リンク（`/share/<uuid>`）の取得済み JSON（`chatgpt-share/evals/fixtures/share-ok.json`）を読み取り、
+    次の 2 点だけを簡潔に出力せよ。
 
     1. 概要: タイトル、モデル、作成日時、表示対象メッセージ件数（displayed）
     2. 目次のうち 3 番目と 4 番目の行だけ（番号、role、先頭 60 文字の抜粋）
 
     他の番号の目次行や本文全文、前置きは出さないこと。
-    まず deliverable を返し、末尾に Self-report を必ず付けること。
 
 expected:
   output_contains:

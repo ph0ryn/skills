@@ -20,10 +20,7 @@ inputs:
     A. 今回編集できるのは AGENTS.md のみ。
     B. 今回 AGENTS.md と docs/spec.md の両方を編集できる。
 
-    ファイルの読み書き・外部コマンドは使えない。提示した断片を根拠に、agents-md-should-be の基準で編集案を示せ。
-    ツールが使えないことは Self-report の stuck や unclear に書かないこと。
-    Unclear points は skill の指示自体が不明だった場合にだけ使うこと。
-    まず deliverable を返し、その後に Self-report を付けること。
+    提示した断片だけを根拠に編集案を示せ。
 
 expected:
   outcomes:

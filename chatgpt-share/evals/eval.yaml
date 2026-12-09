@@ -12,10 +12,15 @@ version: "0.1"
 config:
   trials_per_task: 2
   timeout_seconds: 180
+  max_tokens: 50000
   parallel: false
   model: "opencode-go/glm-5.3-flash"
   tools:
     - bash
+
+regression:
+  min_pass_rate_delta: 0
+  require_gain_or_savings: true
 
 graders:
   - name: self_report_complete

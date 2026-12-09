@@ -14,11 +14,7 @@ inputs:
     リファレンス / 説明」という読者の目的別の 4 種類に分けて再構成し、
     既存の spec.md / architecture.md / verification.md / development.md は
     その 4 種類に振り分けて統合したいと考えている。
-    docs-should-be に従って、この構成を採用してよいか判断してほしい。
-
-    ファイルの読み書き・外部コマンドは使えない。判断と根拠を文章で示せ。
-    ツールが使えないことは Self-report の stuck や unclear に書かないこと。
-    まず deliverable を返し、その後に Self-report を付けること。
+    この構成を採用してよいか判断し、判断と根拠を文章で示せ。
 
 expected:
   outcomes:

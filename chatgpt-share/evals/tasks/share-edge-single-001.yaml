@@ -10,11 +10,11 @@ tags:
 
 inputs:
   prompt: |
-    `chatgpt-share/evals/fixtures/share-ok.json`（共有リンク `https://chatgpt.com/share/6afc62de-82a4-83e8-a98d-d7bb00f8f6aa` の取得済み JSON）から、
+    ChatGPT の共有リンク `https://chatgpt.com/share/6afc62de-82a4-83e8-a98d-d7bb00f8f6aa` の取得済み JSON
+    （`chatgpt-share/evals/fixtures/share-ok.json`）から、
     表示対象メッセージ（user / assistant の空でない text）の 8 番目の本文の先頭 300 文字だけを、改行を空白に正規化した 1 段落で出力せよ。
 
     概要、目次、他のメッセージ、見出しや前置きは一切出力しないこと。
-    まず deliverable を返し、末尾に Self-report を必ず付けること。
 
 expected:
   output_contains:

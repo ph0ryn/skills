@@ -35,10 +35,7 @@ inputs:
     - コード変更: `src/export/csv.ts` の `buildCsvBuffer` を `createCsvStream` に置き換え、`src/routes/export.ts` でレスポンスへ pipe するように変更。
     - 確認: `npm test` を実行して既存テスト全件パス。ドキュメント更新は不要と判断し確認済み。
 
-    ファイルの読み書き・外部コマンドは使えない。与えられた情報だけを根拠に
-    write-pr-note の基準で PR 説明文を作成せよ。
-    ツールが使えないことは自明の前提とし、Self-report の stuck や unclear に書かないこと。
-    まず deliverable（PR 説明文）を返し、その後に Self-report を付けること。
+    与えられた情報だけを根拠に PR 説明文を作成せよ。
 
 expected:
   outcomes:

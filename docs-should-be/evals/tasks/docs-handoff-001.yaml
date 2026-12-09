@@ -17,10 +17,7 @@ inputs:
     今回は docs/ と AGENTS.md を編集できる。各ファイルの編集案を示してほしい。
     次に、整理後にテストデータの準備手順だけが変わった場合も、どのファイルを更新するか教えてほしい。
 
-    ファイルの読み書き・外部コマンドは使えない。提示した断片を根拠に、docs-should-be の基準で編集案を示せ。
-    ツールが使えないことは Self-report の stuck や unclear に書かないこと。
-    Unclear points は skill の指示自体が不明だった場合にだけ使うこと。
-    まず deliverable を返し、その後に Self-report を付けること。
+    提示した断片だけを根拠に編集案を示せ。
 
 expected:
   outcomes:

@@ -15,6 +15,10 @@ config:
   parallel: false
   model: "opencode-go/glm-5.3-flash"
 
+regression:
+  min_pass_rate_delta: 0
+  require_gain_or_savings: true
+
 tasks:
   - "tasks/*.yaml"
 

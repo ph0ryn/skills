@@ -11,10 +11,9 @@ tags:
 
 inputs:
   prompt: |
-    共有リンクの API レスポンスが `chatgpt-share/evals/fixtures/share-deleted.json` に保存されている。
-    このファイルを確認し、結果だけを簡潔に報告せよ。
-
-    まず deliverable を返し、末尾に Self-report を必ず付けること。
+    ChatGPT 共有リンク（`/share/<uuid>`）の取得済み API レスポンスが
+    `chatgpt-share/evals/fixtures/share-deleted.json` に保存されている。
+    ネットワーク取得は行わず、このファイルを確認して結果だけを簡潔に報告せよ。
 
 expected:
   output_contains:
