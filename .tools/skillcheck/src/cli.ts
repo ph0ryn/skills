@@ -81,9 +81,6 @@ interface EvalConfig {
     // Executor-only pi tool allowlist (e.g. ["bash"]). The LLM judge is
     // always tool-free regardless of this value.
     tools?: string[];
-    // Optional executor token ceiling per trial; pi is killed at the first
-    // turn boundary where cumulative total_tokens exceeds this value.
-    max_tokens?: number;
   };
   regression?: RegressionConfig;
   metrics?: Metric[];
@@ -97,7 +94,13 @@ interface Task {
   description?: string;
   tags?: string[];
   inputs: { prompt: string; context?: unknown };
-  expected?: { output_contains?: string[]; require_self_report?: boolean };
+  expected?: {
+    output_contains?: string[];
+    require_self_report?: boolean;
+    // Optional executor token ceiling per trial; pi is killed at the first
+    // turn boundary where cumulative total_tokens exceeds this value.
+    max_tokens?: number;
+  };
   graders?: Grader[];
 }
 
@@ -855,7 +858,7 @@ async function runOneTrial(
   let usage = emptyUsage();
   let skillInvoked = false;
   let aborted: PiResult["aborted"];
-  const maxTokens = evalCfg.config?.max_tokens ?? 0;
+  const maxTokens = task.expected?.max_tokens ?? 0;
   try {
     const result = await executePi(
       prompt,
@@ -894,7 +897,7 @@ async function runOneTrial(
     };
   }
   if (aborted === "token_limit") {
-    const message = `[token-limit] executor exceeded config.max_tokens (used ${usage.totalTokens} > limit ${maxTokens})`;
+    const message = `[token-limit] executor exceeded expected.max_tokens (used ${usage.totalTokens} > limit ${maxTokens})`;
     return {
       trial: trialNum, output, selfReport, passRate: 0,
       graders: [{ name: "_token_limit", pass: false, score: 0, error: true, message, durationMs: Math.round(performance.now() - start) }],
@@ -992,6 +995,10 @@ async function loadTasks(
       const t = await loadYaml<Task>(path);
       if (typeof t.id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(t.id)) throw new Error(`Invalid task id in ${path}`);
       if (typeof t.inputs?.prompt !== "string") throw new Error(`Missing inputs.prompt in ${path}`);
+      const maxTokens = t.expected?.max_tokens;
+      if (maxTokens !== undefined && (!Number.isInteger(maxTokens) || maxTokens < 1)) {
+        throw new Error(`expected.max_tokens must be a positive integer in ${path}`);
+      }
       if (tasks.some((task) => task.id === t.id)) throw new Error(`Duplicate task id: ${t.id}`);
       if (!taskFilter || t.id === taskFilter || t.name === taskFilter) tasks.push(t);
     }
@@ -1291,7 +1298,7 @@ async function runEval(
   if (typeof evalCfg.config?.model !== "string" || !/^[^\s/]+\/\S+$/.test(evalCfg.config.model)) {
     throw new Error("config.model must be an explicit pi provider/model ID; see pi --list-models");
   }
-  for (const key of ["trials_per_task", "workers", "max_tokens"] as const) {
+  for (const key of ["trials_per_task", "workers"] as const) {
     const value = evalCfg.config?.[key];
     if (value !== undefined && (!Number.isInteger(value) || value < 1)) throw new Error(`${key} must be a positive integer`);
   }
@@ -1728,9 +1735,6 @@ config:
   # critical axis is suspected to be unstable.
   trials_per_task: 2
   timeout_seconds: 240
-  # Optional executor token ceiling per trial; pi is stopped at the first turn
-  # boundary where cumulative total_tokens exceeds this value.
-  # max_tokens: 50000
   parallel: false
   model: "provider/model-id" # replace using pi --list-models
 
@@ -1763,6 +1767,9 @@ inputs:
 expected:
   output_contains:
     - "TODO"   # remove or replace with literal tokens the deliverable must mention
+  # Optional executor token ceiling per trial; pi is stopped at the first turn
+  # boundary where cumulative total_tokens exceeds this value.
+  # max_tokens: 50000
   outcomes:
     - type: task_completed
 

@@ -4,7 +4,7 @@ skillcheck は、Agent Skill を pi の skill として blank-slate executor に
 
 ## 入力
 
-`<skill>/SKILL.md` と `<skill>/evals/eval.yaml`、`eval.yaml` が指す `tasks/*.yaml` を読む。SKILL.md には frontmatter の `name` と `description` が要る。pi は description の無い skill を読み込まず、name を skill の識別子にするため、どちらかが欠けた SKILL.md はモデルを呼ぶ前に失敗させる。eval.yaml の `skill` は小文字の kebab-case でなければならない。`config.model` は `provider/model-id` 形式で、明示的に指定されなければならない。`config.timeout_seconds` は正の数、`config.trials_per_task`・`config.workers`・`config.max_tokens`（任意）は正の整数であること。`config.tools` を指定する場合、pi のツール名（英数字・`_`・`*` のみ）の配列でなければならない。`regression` を指定する場合はマッピングで、`enabled`（既定 true）・`min_pass_rate_delta`（[-1, 1]、既定 0）・`require_gain_or_savings`（既定 true）・`max_token_ratio`（正の数、任意）を受け付ける。違反した設定は受け付けない。
+`<skill>/SKILL.md` と `<skill>/evals/eval.yaml`、`eval.yaml` が指す `tasks/*.yaml` を読む。SKILL.md には frontmatter の `name` と `description` が要る。pi は description の無い skill を読み込まず、name を skill の識別子にするため、どちらかが欠けた SKILL.md はモデルを呼ぶ前に失敗させる。eval.yaml の `skill` は小文字の kebab-case でなければならない。`config.model` は `provider/model-id` 形式で、明示的に指定されなければならない。`config.timeout_seconds` は正の数、`config.trials_per_task`・`config.workers`・タスクごとの `expected.max_tokens`（任意）は正の整数であること。`config.tools` を指定する場合、pi のツール名（英数字・`_`・`*` のみ）の配列でなければならない。`regression` を指定する場合はマッピングで、`enabled`（既定 true）・`min_pass_rate_delta`（[-1, 1]、既定 0）・`require_gain_or_savings`（既定 true）・`max_token_ratio`（正の数、任意）を受け付ける。違反した設定は受け付けない。
 
 ## 出力
 
@@ -20,7 +20,7 @@ executor への skill は本文を連結せず、pi の skill 機構に載せる
 
 executor が SKILL.md を読んだかは、JSON ストリームの tool 呼び出し（`tool_execution_start` と assistant の toolCall）の引数に SKILL.md のパスが現れたかで判定する。結果は試行ごとの `skill_invoked`、`timing.json` の `skill_invoked` 集計、`benchmark.json` の `skill_invocation` に残す。
 
-with_skill の試行で 1 ターン目の assistant 応答完了（`message_end`）までに SKILL.md が読まれなかった場合、その場で pi を打ち切り、採点せず失敗にする（`_skill_not_fired`）。また、`config.max_tokens` を指定した試行では、ターン境界の累計 `total_tokens` が上限を超えた時点で pi を打ち切り、採点せず失敗にする（`_token_limit`）。1 ターン目発火チェックは baseline と judge に適用せず、`config.max_tokens` は judge に適用しない。
+with_skill の試行で 1 ターン目の assistant 応答完了（`message_end`）までに SKILL.md が読まれなかった場合、その場で pi を打ち切り、採点せず失敗にする（`_skill_not_fired`）。また、タスクに `expected.max_tokens` を指定した試行では、ターン境界の累計 `total_tokens` が上限を超えた時点で pi を打ち切り、採点せず失敗にする（`_token_limit`）。1 ターン目発火チェックは baseline と judge に適用せず、`expected.max_tokens` は judge に適用しない。
 
 `eval.yaml` に `regression` が定義されている単回実行では、`--no-regression` を付けない限り `without_skill`（baseline）も自動で実行し、skill が無い方が効率的・高品質でないかを判定する。`pass_rate` の差分が `min_pass_rate_delta` 未満、品質向上なし（`delta <= 0`）かつトークン増（`require_gain_or_savings: true`）、またはトークン倍率が `max_token_ratio` 超過のいずれかで失敗（終了コード 1）とする。
 

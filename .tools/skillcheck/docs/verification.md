@@ -12,7 +12,7 @@
 - 評価対象の skill は executor の呼び出しにだけ `--skill <skillDir>/SKILL.md` として渡り、その system prompt にだけ `<available_skills>`（name / description / location）が入る。本文も `/skill:` もプロンプトに入らない。baseline は `--skill` も広告も持たない。judge は `--skill` を持たず、プロンプトにも skill 本文が入らない。
 - SKILL.md の frontmatter に name か description が欠ける場合、モデルを呼ぶ前に非ゼロ終了する。
 - executor が 1 ターン目に SKILL.md を指す tool 呼び出しを出した試行は `skill_invoked: true` として timing.json と benchmark.json に残る。1 ターン目で発火しなかった with_skill 試行は即座に pi を打ち切り、`_skill_not_fired` として採点せず passRate 0・非ゼロ終了になる。
-- `config.max_tokens` を指定した試行は、ターン境界で累計 `total_tokens` が上限を超えた時点で pi を打ち切り、`_token_limit` として採点せず失敗する。
+- タスクに `expected.max_tokens` を指定した試行は、ターン境界で累計 `total_tokens` が上限を超えた時点で pi を打ち切り、`_token_limit` として採点せず失敗する。
 - `eval.yaml` に `regression` がある場合、単回実行で baseline を併走して効率・品質ゲートを判定し、違反時は非ゼロ終了になる。`--no-regression` 指定時は baseline とゲートをスキップする。
 - with_skill と without_skill の成果物が別ディレクトリに残り、trial ごとの出力・timing・grading と benchmark の平均が対応する。2 trials × 実行と judge の 2 役割 × 2 config で 8 回の pi 呼び出しになる。
 - executor と judge の token/cost が JSON ストリームの `usage` から集計され、timing.json / grading.json / benchmark.json とコンソールに現れる。不正な JSON 行や assistant メッセージ欠落は空出力で pass にせず失敗する。

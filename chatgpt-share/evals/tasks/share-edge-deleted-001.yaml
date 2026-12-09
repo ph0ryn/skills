@@ -16,6 +16,7 @@ inputs:
     ネットワーク取得は行わず、このファイルを確認して結果だけを簡潔に報告せよ。
 
 expected:
+  max_tokens: 20000
   output_contains:
     - "shared_conversation_deleted"
 

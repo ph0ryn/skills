@@ -14,7 +14,6 @@ version: "0.2"
 config:
   trials_per_task: 2
   timeout_seconds: 180
-  max_tokens: 50000
   parallel: false
   model: "opencode-go/deepseek-v4.1-flash"
   tools:

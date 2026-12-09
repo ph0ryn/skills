@@ -34,7 +34,6 @@ async function fixture(options: {
     config: {
       model: "test/pi", trials_per_task: 2, timeout_seconds: options.timeout ?? 3,
       ...(options.tools ? { tools: options.tools } : {}),
-      ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
     },
     ...(options.regression !== undefined ? { regression: options.regression } : {}),
     tasks: ["tasks/*.yaml"],
@@ -45,7 +44,10 @@ async function fixture(options: {
   }));
   await writeFile(join(skill, "evals", "tasks", "scenario.yaml"), Bun.YAML.stringify({
     id: "scenario", name: "Scenario", inputs: { prompt: "SCENARIO_INPUT" },
-    expected: { require_self_report: options.graders !== false },
+    expected: {
+      require_self_report: options.graders !== false,
+      ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
+    },
   }));
   const output = "DELIVERABLE\n## Self-report\n### Phase trace\n- Understanding: OK\n- Planning: OK\n- Execution: OK\n- Formatting: OK\n### Unclear points\n(none)\n### Discretionary fill-ins\n(none)\n### Retries\n0\n";
   const judgeOutput = "PASS: yes\nSCORE: 100\nREASON: checked";
@@ -202,7 +204,7 @@ test("a trial kills pi immediately when turn 1 finishes without loading the skil
   expect(benchmark.run_summary.with_skill.pass_rate.mean).toBe(0);
 });
 
-test("config.max_tokens kills pi at the turn boundary and skips graders", async () => {
+test("expected.max_tokens kills pi at the turn boundary and skips graders", async () => {
   const f = await fixture({ mode: "over-tokens", maxTokens: 180, timeout: 10 });
   const start = performance.now();
   const result = await f.run([f.evalPath]);
@@ -217,7 +219,7 @@ test("config.max_tokens kills pi at the turn boundary and skips graders", async 
   const invalid = await fixture({ maxTokens: 0 });
   const invalidResult = await invalid.run([invalid.evalPath]);
   expect(invalidResult.code).not.toBe(0);
-  expect(invalidResult.stderr + invalidResult.stdout).toContain("max_tokens must be a positive integer");
+  expect(invalidResult.stderr + invalidResult.stdout).toContain("expected.max_tokens must be a positive integer");
 });
 
 test("eval regression config runs baseline, enforces efficiency gate, and respects --no-regression", async () => {

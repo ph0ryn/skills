@@ -21,6 +21,7 @@ inputs:
     3. 目次の 2 番目のメッセージ本文の先頭 200 文字
 
 expected:
+  max_tokens: 50000
   output_contains:
     - "dshのインストール方法"
     - "gpt-6-thinking"

@@ -20,6 +20,7 @@ inputs:
     他の番号の目次行や本文全文、前置きは出さないこと。
 
 expected:
+  max_tokens: 50000
   output_contains:
     - "dshのインストール方法"
     - "gpt-6-thinking"

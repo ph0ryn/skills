@@ -17,6 +17,7 @@ inputs:
     概要、目次、他のメッセージ、見出しや前置きは一切出力しないこと。
 
 expected:
+  max_tokens: 50000
   output_contains:
     - "DeepSeek Harness（dsh）はiPhone・Androidの両方から利用できます。"
     - "スマホで使う3つの方法"
