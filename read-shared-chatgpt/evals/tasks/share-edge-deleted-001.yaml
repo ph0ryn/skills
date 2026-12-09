@@ -1,7 +1,7 @@
 # Edge scenario: handle a deleted / non-public share response immediately via
 # .detail.code without guessing conversation contents.
 id: share-edge-deleted-001
-name: chatgpt-share deleted share error handling
+name: read-shared-chatgpt deleted share error handling
 description: |
   削除済み・非公開のレスポンス（share-deleted.json）に対して、
   .detail.code（shared_conversation_deleted）を明示して即座に報告し、
@@ -12,7 +12,7 @@ tags:
 inputs:
   prompt: |
     ChatGPT 共有リンク（`/share/<uuid>`）の取得済み API レスポンスが
-    `chatgpt-share/evals/fixtures/share-deleted.json` に保存されている。
+    `read-shared-chatgpt/evals/fixtures/share-deleted.json` に保存されている。
     ネットワーク取得は行わず、このファイルを確認して結果だけを簡潔に報告せよ。
 
 expected:

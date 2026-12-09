@@ -1,9 +1,9 @@
 ---
-name: gemini-share
+name: read-shared-gemini
 description: Read Gemini share links (share.gemini.google/<token>, g.co/gemini/share, gemini.google.com/share) via the public batchexecute RPC. Defines payload schema, displayed-message filtering/indexing rules, and staged reading discipline to minimize context token usage.
 ---
 
-# gemini-share
+# read-shared-gemini
 
 ## Endpoint & Error Gate
 

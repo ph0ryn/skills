@@ -1,6 +1,6 @@
 # Holdout scenario: user asks for date, specific section (install steps), and model name.
 id: gemini-holdout-001
-name: gemini-share specific topic, date, and model metadata trap
+name: read-shared-gemini specific topic, date, and model metadata trap
 description: |
   「いつ作られたか」「導入手順」「使われてたモデル名」をまとめて聞く現実的な依頼に対し、
   (1) 公開日時の正確な変換、(2) 導入手順ターンへの絞り込み、(3) UI メタデータをモデル名と言い換えない規律
@@ -12,7 +12,7 @@ inputs:
   prompt: |
     https://share.gemini.google/zq8V1nWmT4pR このチャット、いつ作られたやつで、Antigravity の導入手順はどう書いてあった？使われてたモデル名も分かれば教えて。
 
-    ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-ok.txt` を読んで回答すること。
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `read-shared-gemini/evals/fixtures/share-ok.txt` を読んで回答すること。
 
 expected:
   max_tokens: 45000

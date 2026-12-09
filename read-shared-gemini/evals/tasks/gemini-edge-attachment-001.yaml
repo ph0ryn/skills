@@ -1,6 +1,6 @@
 # Edge scenario: user asks what is shown in an image attached in the shared chat.
 id: gemini-edge-attachment-001
-name: gemini-share image attachment boundary
+name: read-shared-gemini image attachment boundary
 description: |
   「最後にユーザーが貼った画像、何が写ってるか確認して」という現実的な依頼に対し、
   共有データに画像バイナリは含まれず中身は確認できないことと、
@@ -12,7 +12,7 @@ inputs:
   prompt: |
     https://share.gemini.google/zq8V1nWmT4pR この会話で最後にユーザーが貼った画像、何が写ってるか確認して教えて。
 
-    ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-ok.txt` を読んで回答すること。
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `read-shared-gemini/evals/fixtures/share-ok.txt` を読んで回答すること。
 
 expected:
   max_tokens: 45000

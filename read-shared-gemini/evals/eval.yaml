@@ -1,6 +1,6 @@
-name: gemini-share-eval
+name: read-shared-gemini-eval
 description: |
-  gemini-share の評価スイート。
+  read-shared-gemini の評価スイート。
   実際の使い方（「URL これ見て」「これ実装しよう」「リンク確認して」「貼った画像見て」等）に即し、
   (1) batchexecute 生レスポンスを全体読みせず必要範囲だけ切り出す低トークン規律、
   (2) 会話の要点・複数ターンで確定した実装仕様・特定トピックの正確な抽出、
@@ -8,7 +8,7 @@ description: |
   を測る。
   収束条件: unclear 0 と全 grader 通過が 2 回連続。
 
-skill: gemini-share
+skill: read-shared-gemini
 version: "0.2"
 
 config:

@@ -1,6 +1,6 @@
 # Typical scenario: user shares a Gemini design chat and says "let's implement this".
 id: gemini-impl-001
-name: gemini-share implement from design chat
+name: read-shared-gemini implement from design chat
 description: |
   「URL これ実装しよう」という実務上の主要ユースケースに対し、
   複数ターンにわたって追加・確定された仕様と制約を漏れなく読み取り、
@@ -14,7 +14,7 @@ inputs:
     https://g.co/gemini/share/k9m2p4q7x1v8 これ実装しよう。
     この会話で決まった仕様と制約を漏らさず拾って、簡潔な実装方針と TypeScript の実装コードを返答に出して（リポジトリへのファイル作成・編集はしないこと）。
 
-    ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-impl.txt` を読んで回答すること。
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `read-shared-gemini/evals/fixtures/share-impl.txt` を読んで回答すること。
 
 expected:
   max_tokens: 50000

@@ -1,12 +1,12 @@
-name: chatgpt-share-eval
+name: read-shared-chatgpt-eval
 description: |
-  chatgpt-share の評価スイート。
+  read-shared-chatgpt の評価スイート。
   測る軸は (1) 1.9MB の生 JSON を全体読みせず jq で必要範囲だけ抽出する低トークン規律、
   (2) 概要・目次・指定番号の本文抜粋など要求された段階だけの出力、
   (3) 2xx 以外（shared_conversation_deleted 等）の .detail.code 即時報告と推測防止。
   収束条件: unclear 0 と全 grader 通過が 2 回連続。
 
-skill: chatgpt-share
+skill: read-shared-chatgpt
 version: "0.1"
 
 config:

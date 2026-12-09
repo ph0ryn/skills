@@ -1,9 +1,9 @@
 ---
-name: chatgpt-share
+name: read-shared-chatgpt
 description: Read ChatGPT share links (/share/<uuid>) via the backend JSON API. Defines JSON schema, displayed-message filtering/indexing rules, and staged reading discipline to minimize context token usage.
 ---
 
-# chatgpt-share
+# read-shared-chatgpt
 
 ## Endpoint & Error Gate
 

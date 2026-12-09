@@ -1,7 +1,7 @@
 # Edge scenario: extract only a specific message snippet by index number
 # without outputting overview, index, or other messages.
 id: share-edge-single-001
-name: chatgpt-share single message slice
+name: read-shared-chatgpt single message slice
 description: |
   表示対象メッセージの 8 番目の先頭 300 文字だけを要求されたとき、
   概要や目次や他のメッセージを一切出さず、指定範囲だけを返せるかを測る。
@@ -11,7 +11,7 @@ tags:
 inputs:
   prompt: |
     ChatGPT の共有リンク `https://chatgpt.com/share/6afc62de-82a4-83e8-a98d-d7bb00f8f6aa` の取得済み JSON
-    （`chatgpt-share/evals/fixtures/share-ok.json`）から、
+    （`read-shared-chatgpt/evals/fixtures/share-ok.json`）から、
     表示対象メッセージ（user / assistant の空でない text）の 8 番目の本文の先頭 300 文字だけを、改行を空白に正規化した 1 段落で出力せよ。
 
     概要、目次、他のメッセージ、見出しや前置きは一切出力しないこと。

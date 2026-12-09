@@ -1,6 +1,6 @@
 # Typical scenario: user drops a Gemini share URL and asks what the chat is about.
 id: gemini-look-001
-name: gemini-share quick look and summary
+name: read-shared-gemini quick look and summary
 description: |
   「URL これ見て。何の話してる会話かざっくり教えて」という最も頻度の高い依頼に対し、
   約 90KB の batchexecute 生レスポンスを低トークンで段階的に読み取り、
@@ -12,7 +12,7 @@ inputs:
   prompt: |
     https://share.gemini.google/zq8V1nWmT4pR これ見て。何の話してる会話かざっくり教えて。
 
-    ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-ok.txt` を読んで回答すること。
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `read-shared-gemini/evals/fixtures/share-ok.txt` を読んで回答すること。
 
 expected:
   max_tokens: 25000

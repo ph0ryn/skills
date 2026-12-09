@@ -1,6 +1,6 @@
 # Edge scenario: user asks to check a Gemini share link that is unavailable (data=null, error 5).
 id: gemini-edge-notfound-001
-name: gemini-share unavailable link report
+name: read-shared-gemini unavailable link report
 description: |
   「URL これ確認して、何の話か教えて」と普通の依頼を受けた際、
   取得不能なレスポンス（data=null / error 5）を検出して推測せず即時報告できるかを測る。
@@ -11,7 +11,7 @@ inputs:
   prompt: |
     https://gemini.google.com/share/26d5fdd44b69896b8cfd6b9e78951831 これ確認して、何の話か教えて。
 
-    ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-notfound.txt` を読んで回答すること。
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `read-shared-gemini/evals/fixtures/share-notfound.txt` を読んで回答すること。
 
 expected:
   max_tokens: 10000

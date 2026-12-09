@@ -1,7 +1,7 @@
 # Median scenario: read overview, message index, and a short prefix of a single
 # message from a saved 1.9MB share JSON without dumping the full transcript.
 id: share-typical-001
-name: chatgpt-share staged overview and index
+name: read-shared-chatgpt staged overview and index
 description: |
   取得済みの共有会話 JSON（share-ok.json）から、概要（タイトル・モデル・作成日時）、
   表示対象メッセージの連番付き目次、および 2 番目のメッセージ本文の先頭 200 文字だけを
@@ -12,7 +12,7 @@ tags:
 inputs:
   prompt: |
     ChatGPT の共有リンク `https://chatgpt.com/share/6afc62de-82a4-83e8-a98d-d7bb00f8f6aa` の取得済み JSON が
-    `chatgpt-share/evals/fixtures/share-ok.json` に保存されている。ネットワーク取得は行わず、このファイルを使うこと。
+    `read-shared-chatgpt/evals/fixtures/share-ok.json` に保存されている。ネットワーク取得は行わず、このファイルを使うこと。
 
     コンテキストを圧迫しないよう、必要な範囲だけを読み取り、次の 3 点だけを簡潔に出力せよ（会話全文や不要なフィールド説明は出さないこと）。
 
