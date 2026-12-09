@@ -8,7 +8,7 @@ skillcheck は、Agent Skill を pi の skill として blank-slate executor に
 
 ## 出力
 
-各タスクの試行ごとに `output-trial-<n>.txt`、`timing.json`、`grading.json` を、with_skill と without_skill の別で残す。配置は `.results/<skill>/iteration-N/<task.id>/<config>/` だ。`timing.json` は executor の `token_usage`（input / output / cache_read / cache_write / reasoning / total_tokens / cost_usd）を試行ごとと合計で持ち、試行ごとの `skill_invoked` とその集計も持つ。`grading.json` は `judge_token_usage` を持つ。イテレーションには `benchmark.json` が付き、`skill_invocation`（試行数 / 発火数 / 発火率）と、`run_summary.with_skill` の `token_usage` に加えて baseline を走らせた場合は `run_summary.without_skill` と `delta`（total_tokens / cost_usd の差）が入る。反復ループの状態は `evals/ledger.yaml` に残る。
+各タスクの試行ごとに `output-trial-<n>.txt`、`timing.json`、`grading.json` を、with_skill と without_skill の別で残す。配置は `.results/<skill>/iteration-N/<task.id>/<config>/` だ。`timing.json` は executor の `token_usage`（input / output / cache_read / cache_write / reasoning / total_tokens / cost_usd）を試行ごとと合計で持ち、試行ごとの `skill_invoked` と `skill_fire_ms`（プロセス開始から SKILL.md を読むまでの ms）、およびその集計も持つ。`grading.json` は `judge_token_usage` を持つ。イテレーションには `benchmark.json` が付き、`skill_invocation`（試行数 / 発火数 / 発火率 / 発火までの平均 ms）と、`run_summary.with_skill` の `token_usage` に加えて baseline を走らせた場合は `run_summary.without_skill` と `delta`（total_tokens / cost_usd の差）が入る。反復ループの状態は `evals/ledger.yaml` に残る。
 
 grader の判定は、各 grader の pass 数を全 grader 数で割った passRate として現れる。`expected.output_contains` は常に検査され、指定文字列のうち出力に含まれる割合が点になる。タスクの passRate は試行の平均だ。
 
@@ -20,7 +20,7 @@ executor への skill は本文を連結せず、pi の skill 機構に載せる
 
 executor が SKILL.md を読んだかは、JSON ストリームの tool 呼び出し（`tool_execution_start` と assistant の toolCall）の引数に SKILL.md のパスが現れたかで判定する。結果は試行ごとの `skill_invoked`、`timing.json` の `skill_invoked` 集計、`benchmark.json` の `skill_invocation` に残す。
 
-with_skill の試行が発火せずに終わった場合、その出力は skill の指示を反映していないので採点せず失敗にする（`_skill_not_fired`）。さらに `config.skill_fire_timeout_seconds`（既定 0 で無効）を過ぎても発火しなければ pi を打ち切って失敗させる。期限は正しさの判定ではなく、モデルの初動が遅い前提で費用を抑えるための任意設定だ。どちらも baseline と judge には適用しない。
+with_skill の試行が発火せずに終わった場合、その出力は skill の指示を反映していないので採点せず失敗にする（`_skill_not_fired`）。さらに `config.skill_fire_timeout_seconds`（既定 0 で無効）を過ぎても発火しなければ pi を打ち切って失敗させる。期限は正しさの判定ではなく、モデルの初動が遅い前提で費用を抑えるための任意設定だ。妥当な値は `skill_fire_ms` の実測分布から決める。どちらも baseline と judge には適用しない。
 
 pi の JSON ストリームから assistant の text ブロックを連結して出力とし、各 assistant メッセージの `usage` を合算して記録する。JSON として parse できない行や assistant メッセージが無いストリームは失敗として扱い、空の出力で pass にしない。
 

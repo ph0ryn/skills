@@ -128,7 +128,8 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   expect(benchmark.run_summary.with_skill.token_usage.total_tokens).toBe(300);
   expect(benchmark.run_summary.with_skill.token_usage.input).toBe(200);
   expect(benchmark.run_summary.with_skill.token_usage.output).toBe(100);
-  expect(benchmark.skill_invocation).toEqual({ trials: 2, invoked: 2, rate: 1 });
+  expect(benchmark.skill_invocation).toMatchObject({ trials: 2, invoked: 2, rate: 1 });
+  expect(typeof benchmark.skill_invocation.fire_ms_mean).toBe("number");
   expect(result.stdout).toContain("TOKENS: executor total=300");
   expect(result.stdout).toMatch(/Skill fired:\s+2\/2 trial\(s\)/);
   for (const config of ["with_skill", "without_skill"]) {
@@ -136,9 +137,16 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
     const timing = JSON.parse(await readFile(join(iteration, "scenario", config, "timing.json"), "utf8"));
     expect(timing.token_usage.total_tokens).toBe(300);
     expect(timing.trials[0].token_usage.total_tokens).toBe(150);
-    expect(timing.skill_invoked).toEqual(
+    expect(timing.skill_invoked).toMatchObject(
       config === "with_skill" ? { trials: 2, invoked: 2, rate: 1 } : { trials: 2, invoked: 0, rate: 0 },
     );
+    if (config === "with_skill") {
+      expect(typeof timing.skill_invoked.fire_ms_mean).toBe("number");
+      expect(typeof timing.trials[0].skill_fire_ms).toBe("number");
+    } else {
+      expect(timing.skill_invoked.fire_ms_mean).toBe(null);
+      expect(timing.trials[0].skill_fire_ms).toBe(null);
+    }
     const grading = JSON.parse(await readFile(join(iteration, "scenario", config, "grading.json"), "utf8"));
     expect(grading.judge_token_usage.total_tokens).toBe(60);
   }
@@ -155,7 +163,7 @@ test("a trial fails when the executor answers without loading the skill", async 
   expect(result.stdout).toMatch(/Skill fired:\s+0\/2 trial\(s\)/);
   const iteration = join(f.root, ".results", "demo", "iteration-1");
   const timing = JSON.parse(await readFile(join(iteration, "scenario", "with_skill", "timing.json"), "utf8"));
-  expect(timing.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0 });
+  expect(timing.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0, fire_ms_mean: null });
   expect(timing.trials.every((trial: { skill_invoked: boolean }) => trial.skill_invoked === false)).toBe(true);
   const benchmark = JSON.parse(await readFile(join(iteration, "benchmark.json"), "utf8"));
   expect(benchmark.skill_invocation.rate).toBe(0);
@@ -171,7 +179,7 @@ test("the skill fire deadline aborts the trial before the answer completes", asy
   // Baseline has no skill to fire, so the deadline must not apply to it.
   const baseline = JSON.parse(await readFile(join(iteration, "scenario", "without_skill", "timing.json"), "utf8"));
   expect(baseline.trials).toHaveLength(2);
-  expect(baseline.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0 });
+  expect(baseline.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0, fire_ms_mean: null });
 });
 
 test("the skill fire deadline is off unless configured", async () => {
@@ -179,6 +187,9 @@ test("the skill fire deadline is off unless configured", async () => {
   const result = await f.run([f.evalPath]);
   expect(result.code, result.stderr + result.stdout).toBe(0);
   expect(result.stdout).toMatch(/Skill fired:\s+2\/2 trial\(s\)/);
+  const timing = JSON.parse(await readFile(join(f.root, ".results", "demo", "iteration-1", "scenario", "with_skill", "timing.json"), "utf8"));
+  // Time-to-fire is recorded, so a deadline can be chosen from observed data.
+  expect(timing.skill_invoked.fire_ms_mean).toBeGreaterThanOrEqual(400);
 });
 
 test("config.tools reaches the executor only; the judge and system prompt stay tool-free", async () => {

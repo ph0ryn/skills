@@ -88,6 +88,8 @@ interface PiResult {
   text: string;
   usage: PiUsage;
   skillInvoked: boolean;
+  // Milliseconds from process start to the first tool call that names SKILL.md.
+  skillFireMs?: number;
 }
 
 function emptyUsage(): PiUsage {
@@ -157,6 +159,7 @@ interface TaskTrial {
   durationMs: number;
   usage: PiUsage;
   skillInvoked: boolean;
+  skillFireMs?: number;
 }
 
 interface TaskResult {
@@ -420,9 +423,16 @@ async function executePi(
   const usage = emptyUsage();
   let text = "";
   let skillInvoked = false;
+  let skillFireMs: number | undefined;
   let sawAssistant = false;
   let timedOut = false;
   let fireTimedOut = false;
+  const startedAt = performance.now();
+  const markSkillFired = () => {
+    if (skillInvoked) return;
+    skillInvoked = true;
+    skillFireMs = Math.round(performance.now() - startedAt);
+  };
   const timer = setTimeout(() => {
     timedOut = true;
     child.kill("SIGKILL");
@@ -443,14 +453,14 @@ async function executePi(
       throw new Error(`pi emitted non-JSON line: ${line.slice(0, 120)}`);
     }
     if (ev.type === "tool_execution_start" && toolCallTouchesSkill(ev.toolName ?? "", ev.args, skillPaths)) {
-      skillInvoked = true;
+      markSkillFired();
     }
     if (ev.type !== "message_end" || ev.message?.role !== "assistant") return;
     sawAssistant = true;
     for (const block of ev.message.content ?? []) {
       if (block?.type === "text" && typeof block.text === "string") text += block.text;
       if (block?.type === "toolCall" && toolCallTouchesSkill(block.name ?? "", block.arguments, skillPaths)) {
-        skillInvoked = true;
+        markSkillFired();
       }
     }
     const u = ev.message.usage ?? {};
@@ -493,7 +503,7 @@ async function executePi(
       throw new Error(`pi exit ${code}; stderr=${stderr.slice(0, 500)}`);
     }
     if (!sawAssistant) throw new Error("pi JSON stream had no assistant message");
-    return { text, usage, skillInvoked };
+    return { text, usage, skillInvoked, skillFireMs };
   } finally {
     clearTimeout(timer);
     if (fireTimer) clearTimeout(fireTimer);
@@ -814,6 +824,7 @@ async function runOneTrial(
   let output = "";
   let usage = emptyUsage();
   let skillInvoked = false;
+  let skillFireMs: number | undefined;
   // Off by default: the deadline is a cost guard, not a correctness check, and
   // a safe value depends on the model's latency. The end-of-trial gate below
   // catches non-firing regardless.
@@ -830,6 +841,7 @@ async function runOneTrial(
     output = result.text;
     usage = result.usage;
     skillInvoked = result.skillInvoked;
+    skillFireMs = result.skillFireMs;
   } catch (e) {
     const message = `[runner-error] ${(e as Error).message}`;
     return {
@@ -886,6 +898,7 @@ async function runOneTrial(
     durationMs: Math.round(performance.now() - start),
     usage,
     skillInvoked,
+    skillFireMs,
   };
 }
 
@@ -961,7 +974,11 @@ function printTaskResult(
   for (const trial of r.trials) {
     if (multi) console.log(`  -- trial ${trial.trial}/${r.trials.length} --`);
     if (config === "with_skill") {
-      console.log(`    skill: ${trial.skillInvoked ? "fired" : "NOT fired (executor never loaded SKILL.md)"}`);
+      console.log(
+        trial.skillInvoked
+          ? `    skill: fired (${trial.skillFireMs ?? "?"}ms)`
+          : `    skill: NOT fired (executor never loaded SKILL.md)`,
+      );
     }
     for (const g of trial.graders) {
       const mark = g.pass ? "✓" : "✗";
@@ -1037,6 +1054,7 @@ async function persistTaskOutputs(
           trial: t.trial,
           duration_ms: t.durationMs,
           skill_invoked: t.skillInvoked,
+          skill_fire_ms: t.skillFireMs ?? null,
           token_usage: usageJson(t.usage),
         })),
         skill_invoked: countSkillInvoked(result.trials),
@@ -1100,12 +1118,19 @@ function stats(rs: TaskResult[]) {
 }
 
 /** How many executor trials actually loaded the skill file. */
-function countSkillInvoked(trials: TaskTrial[]): { trials: number; invoked: number; rate: number } {
-  const invoked = trials.filter((t) => t.skillInvoked).length;
+function countSkillInvoked(trials: TaskTrial[]): {
+  trials: number;
+  invoked: number;
+  rate: number;
+  fire_ms_mean: number | null;
+} {
+  const fired = trials.filter((t) => t.skillInvoked);
+  const fireMs = fired.map((t) => t.skillFireMs).filter((ms): ms is number => ms !== undefined);
   return {
     trials: trials.length,
-    invoked,
-    rate: trials.length === 0 ? 0 : Number((invoked / trials.length).toFixed(3)),
+    invoked: fired.length,
+    rate: trials.length === 0 ? 0 : Number((fired.length / trials.length).toFixed(3)),
+    fire_ms_mean: fireMs.length === 0 ? null : Math.round(fireMs.reduce((a, ms) => a + ms, 0) / fireMs.length),
   };
 }
 
