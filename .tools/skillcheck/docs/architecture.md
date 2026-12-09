@@ -10,7 +10,7 @@
 
 ツールの allowlist は `executePi` の引数で受け取り、`--tools <csv>` に変換する。executor は既定で `read` を持ち、`config.tools` はそこへの追加だ。judge は空なので `--no-tools` のまま。`runOneTrial` だけが `executorTools` の結果を渡し、`gradeLlm` は渡さないので judge は常にツール無しだ。`--system-prompt` の文言も allowlist の有無で切り替え、ツール有効時に「外部ツールを呼ぶな」と矛盾しないようにする。pi のツールは `bash` 単位で、`curl` と `jq` だけを選ぶ粒度はない。
 
-`executePi` は `--mode json` の NDJSON を読み、assistant の text ブロックを連結した応答と、各 assistant メッセージの `usage` を合算した token/cost を返す。parse できない行や assistant メッセージが無い場合は失敗にする。テキストモードは token 情報を捨てるため使わない。セッションの再利用はしない。 executor の usage は `TaskTrial`、judge の usage は `GraderResult` に入り、成果物と benchmark に集約される。
+`executePi` は `--mode json` の NDJSON を逐次読みして行単位で解析し、assistant の text ブロックを連結した応答と、各 assistant メッセージの `usage` を合算した token/cost を返す。逐次読みは発火期限のためで、期限までに SKILL.md を指す tool 呼び出しが無ければ子プロセスを kill する。parse できない行や assistant メッセージが無い場合は失敗にする。テキストモードは token 情報を捨てるため使わない。セッションの再利用はしない。 executor の usage は `TaskTrial`、judge の usage は `GraderResult` に入り、成果物と benchmark に集約される。
 
 ## レイアウト解決
 
@@ -23,6 +23,8 @@
 `runTask` が trials_per_task の回数だけ `runOneTrial` を呼ぶ。プロンプトは scenario と Self-report の要求だけで、skill 本文は入れない。skill ありのときは登録と広告だけを加え、baseline では両方を外す。したがって本文が executor に届くかは、モデルが `read` を呼ぶかどうかに懸かっている。grader は eval 共通と task 固有を連結し、`_output_contains` を先頭に置く。text / code / self-report は同期的に動き、llm だけが `gradeLlm` を通じて pi を呼ぶ。
 
 発火の判定は `executePi` がストリームを読むついでに行う。`tool_execution_start` の `toolName` / `args` と、assistant メッセージの `toolCall` ブロックの引数を直列化し、SKILL.md の絶対パスか cwd からの相対パスを含めば `skillInvoked` を立てる。`read` に限らないのは、`bash` を allowlist した評価で `cat` 経由の読み込みも発火と数えるためだ。
+
+with_skill の試行は、終了時に `skillInvoked` が false なら `_skill_not_fired` だけを持つ失敗として返し、他の grader は走らせない。skill の指示を反映していない出力を採点しても意味がないためだ。発火期限は `config.skill_fire_timeout_seconds`（既定 0 で無効）で、baseline と judge には渡さない。正しさは終了時の判定が担保し、期限は費用を抑える任意の上限だ。
 
 `pythonToJs` は `len(x)` と `in` / `not in` だけを JavaScript に読み替える狭い shim だ。`code` grader は `new Function` で JavaScript を実行するため、eval.yaml が信用できることが前提になる。
 

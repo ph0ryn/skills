@@ -24,7 +24,7 @@ Agent Skill を評価するローカル CLI だ。`<skill>/SKILL.md` を pi の 
 - 設定は明示値を要求する。model は `provider/model-id` 形式で pi --list-models の結果を使い、不正な値を既定値に逃がさない。
 - pi の実行・タイムアウト・judge の失敗は非ゼロ終了にする。失敗を pass や CONVERGED に数えると反復ループが壊れる。
 - SKILL.md の frontmatter に name と description が無ければモデルを呼ぶ前に失敗させる。pi は description の無い skill を読み込まないため、黙って skill なしの評価になるのを避ける。
-- executor が実際に SKILL.md を読んだかを応答ストリームの tool 呼び出しから判定し、`skill_invoked` として試行ごとに残す。発火しなくても実行は続ける（未発火そのものが評価結果である）が、skill ありの結果として黙って扱わない。
+- executor が実際に SKILL.md を読んだかを応答ストリームの tool 呼び出しから判定し、`skill_invoked` として試行ごとに残す。未発火の with_skill 試行は採点せず失敗させる（`_skill_not_fired`）。任意の `config.skill_fire_timeout_seconds`（既定 0 で無効）を過ぎても発火しなければ pi を打ち切って失敗させる。baseline と judge は対象外。
 - Self-report は executor 出力の末尾に構造化ブロックとして強制し、抽出して grader に渡す。省略するのは task が require_self_report を明示的に false にしたときだけ。
 - レイアウトは skill-local（`<skill>/evals/eval.yaml`）を優先し、monorepo-legacy は後方互換のため残す。
 - ランタイムは Bun だ。Bun.YAML / Bun.spawn / Bun.Glob / import.meta.main を使い、依存は pnpm の lockfile で固定する。

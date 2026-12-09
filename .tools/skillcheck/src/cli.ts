@@ -55,6 +55,9 @@ interface EvalConfig {
     // Executor-only pi tool allowlist (e.g. ["bash"]). The LLM judge is
     // always tool-free regardless of this value.
     tools?: string[];
+    // Seconds the executor may spend before loading SKILL.md; 0 disables the
+    // cap. Ignored without a registered skill.
+    skill_fire_timeout_seconds?: number;
   };
   metrics?: Metric[];
   graders?: Grader[];
@@ -382,6 +385,7 @@ async function executePi(
   timeoutSec: number,
   tools: readonly string[] = [],
   skill?: SkillTarget,
+  skillFireTimeoutSec = 0,
 ): Promise<PiResult> {
   if (typeof model !== "string" || !/^[^\s/]+\/\S+$/.test(model)) {
     throw new Error("config.model must be an explicit pi provider/model ID; see pi --list-models");
@@ -413,55 +417,88 @@ async function executePi(
     stdout: "pipe",
     stderr: "pipe",
   });
+  const usage = emptyUsage();
+  let text = "";
+  let skillInvoked = false;
+  let sawAssistant = false;
   let timedOut = false;
+  let fireTimedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     child.kill("SIGKILL");
   }, timeoutSec * 1000);
-  try {
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
-    ]);
-    if (timedOut) throw new Error(`pi timed out after ${timeoutSec}s`);
-    if (code !== 0) {
-      throw new Error(`pi exit ${code}; stderr=${stderr.slice(0, 500)}; stdout=${stdout.slice(0, 200)}`);
+  const fireTimer = skill && skillFireTimeoutSec > 0
+    ? setTimeout(() => {
+      if (skillInvoked) return;
+      fireTimedOut = true;
+      child.kill("SIGKILL");
+    }, skillFireTimeoutSec * 1000)
+    : undefined;
+  const handleLine = (line: string) => {
+    if (!line.trim()) return;
+    let ev: PiJsonEvent;
+    try {
+      ev = JSON.parse(line) as PiJsonEvent;
+    } catch {
+      throw new Error(`pi emitted non-JSON line: ${line.slice(0, 120)}`);
     }
-    const usage = emptyUsage();
-    let text = "";
-    let skillInvoked = false;
-    let sawAssistant = false;
-    for (const line of stdout.split("\n")) {
-      if (!line.trim()) continue;
-      let ev: PiJsonEvent;
-      try {
-        ev = JSON.parse(line) as PiJsonEvent;
-      } catch {
-        throw new Error(`pi emitted non-JSON line: ${line.slice(0, 120)}`);
-      }
-      if (ev.type === "tool_execution_start" && toolCallTouchesSkill(ev.toolName ?? "", ev.args, skillPaths)) {
+    if (ev.type === "tool_execution_start" && toolCallTouchesSkill(ev.toolName ?? "", ev.args, skillPaths)) {
+      skillInvoked = true;
+    }
+    if (ev.type !== "message_end" || ev.message?.role !== "assistant") return;
+    sawAssistant = true;
+    for (const block of ev.message.content ?? []) {
+      if (block?.type === "text" && typeof block.text === "string") text += block.text;
+      if (block?.type === "toolCall" && toolCallTouchesSkill(block.name ?? "", block.arguments, skillPaths)) {
         skillInvoked = true;
       }
-      if (ev.type !== "message_end" || ev.message?.role !== "assistant") continue;
-      sawAssistant = true;
-      for (const block of ev.message.content ?? []) {
-        if (block?.type === "text" && typeof block.text === "string") text += block.text;
-        if (block?.type === "toolCall" && toolCallTouchesSkill(block.name ?? "", block.arguments, skillPaths)) {
-          skillInvoked = true;
+    }
+    const u = ev.message.usage ?? {};
+    usage.input += u.input ?? 0;
+    usage.output += u.output ?? 0;
+    usage.cacheRead += u.cacheRead ?? 0;
+    usage.cacheWrite += u.cacheWrite ?? 0;
+    usage.reasoning += u.reasoning ?? 0;
+    usage.totalTokens += u.totalTokens ?? 0;
+    usage.cost += u.cost?.total ?? 0;
+  };
+  try {
+    // Consume stdout incrementally: the fire deadline has to be able to act
+    // while pi is still running, not after the whole response is buffered.
+    const stderrPromise = new Response(child.stderr).text();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const reader = child.stdout.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline = buffer.indexOf("\n");
+        while (newline >= 0) {
+          handleLine(buffer.slice(0, newline));
+          buffer = buffer.slice(newline + 1);
+          newline = buffer.indexOf("\n");
         }
       }
-      const u = ev.message.usage ?? {};
-      usage.input += u.input ?? 0;
-      usage.output += u.output ?? 0;
-      usage.cacheRead += u.cacheRead ?? 0;
-      usage.cacheWrite += u.cacheWrite ?? 0;
-      usage.reasoning += u.reasoning ?? 0;
-      usage.totalTokens += u.totalTokens ?? 0;
-      usage.cost += u.cost?.total ?? 0;
+    } finally {
+      reader.releaseLock();
+    }
+    buffer += decoder.decode();
+    handleLine(buffer);
+    const [stderr, code] = await Promise.all([stderrPromise, child.exited]);
+    if (timedOut) throw new Error(`pi timed out after ${timeoutSec}s`);
+    if (fireTimedOut) throw new Error(`skill was not loaded within ${skillFireTimeoutSec}s`);
+    if (code !== 0) {
+      throw new Error(`pi exit ${code}; stderr=${stderr.slice(0, 500)}`);
     }
     if (!sawAssistant) throw new Error("pi JSON stream had no assistant message");
     return { text, usage, skillInvoked };
   } finally {
     clearTimeout(timer);
+    if (fireTimer) clearTimeout(fireTimer);
+    // A malformed stream can abort the read loop while pi is still running.
+    if (child.exitCode === null) child.kill("SIGKILL");
   }
 }
 
@@ -777,8 +814,19 @@ async function runOneTrial(
   let output = "";
   let usage = emptyUsage();
   let skillInvoked = false;
+  // Off by default: the deadline is a cost guard, not a correctness check, and
+  // a safe value depends on the model's latency. The end-of-trial gate below
+  // catches non-firing regardless.
+  const fireTimeout = evalCfg.config?.skill_fire_timeout_seconds ?? 0;
   try {
-    const result = await executePi(prompt, model, timeout, executorTools(evalCfg), withSkill ? skill : undefined);
+    const result = await executePi(
+      prompt,
+      model,
+      timeout,
+      executorTools(evalCfg),
+      withSkill ? skill : undefined,
+      withSkill ? fireTimeout : 0,
+    );
     output = result.text;
     usage = result.usage;
     skillInvoked = result.skillInvoked;
@@ -794,6 +842,18 @@ async function runOneTrial(
   }
 
   const selfReport = requireSelfReport ? extractSelfReport(output) : null;
+  // A with-skill trial that never loaded the skill says nothing about the
+  // skill's instructions, so it fails instead of being graded as if it applied.
+  if (withSkill && !skillInvoked) {
+    const message = `[skill-not-fired] executor answered without loading ${skill.mdPath}`;
+    return {
+      trial: trialNum, output, selfReport, passRate: 0,
+      graders: [{ name: "_skill_not_fired", pass: false, score: 0, error: true, message, durationMs: Math.round(performance.now() - start) }],
+      durationMs: Math.round(performance.now() - start),
+      usage,
+      skillInvoked: false,
+    };
+  }
 
   const allGraders: Grader[] = [...(evalCfg.graders ?? []), ...(task.graders ?? [])];
   const graderResults: GraderResult[] = [];
@@ -1116,6 +1176,10 @@ async function runEval(
   }
   const timeout = evalCfg.config?.timeout_seconds;
   if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error("timeout_seconds must be positive");
+  const fireTimeout = evalCfg.config?.skill_fire_timeout_seconds;
+  if (fireTimeout !== undefined && (!Number.isFinite(fireTimeout) || fireTimeout < 0)) {
+    throw new Error("skill_fire_timeout_seconds must be zero or positive (0 disables the cap)");
+  }
   const tools = evalCfg.config?.tools;
   if (tools !== undefined) {
     if (!Array.isArray(tools) || tools.some((t) => typeof t !== "string" || !/^[A-Za-z0-9_*]+$/.test(t))) {
@@ -1506,6 +1570,10 @@ config:
   # critical axis is suspected to be unstable.
   trials_per_task: 2
   timeout_seconds: 240
+  # Optional cost guard: kill pi if the executor has not loaded SKILL.md within
+  # this many seconds. Pick a value above your model's normal first-action
+  # latency; 0 (the default) disables the cap.
+  # skill_fire_timeout_seconds: 60
   parallel: false
   model: "provider/model-id" # replace using pi --list-models
 

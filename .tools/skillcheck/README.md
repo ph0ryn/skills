@@ -24,7 +24,7 @@ pnpm skillcheck variant eval.yaml --base agents-md-should-be --candidate candida
 
 評価対象の実行も LLM 採点も隔離した pi の print セッションで行います。pi は JSON モードで起動し、応答テキストと token/cost（`usage`）を取得して、コンソールと `.results/<skill>/iteration-N/` の `timing.json` / `grading.json` / `benchmark.json` に記録します。実行・タイムアウト・採点・JSON 解析の失敗は非ゼロ終了です。
 
-評価対象の skill は `--skill <SKILL.md>` で登録した 1 つだけで、system prompt の `<available_skills>` に広告されます。本文はプロンプトに入れず、executor が `read` で読むかどうかに委ねます。読んだかどうかは試行ごとの `skill_invoked`、コンソールの `Skill fired:`、`timing.json`、`benchmark.json` の `skill_invocation` で確認できます。未発火でも実行は失敗しません。executor のツールは既定で `read` だけで、追加は `config.tools` で許可します。
+評価対象の skill は `--skill <SKILL.md>` で登録した 1 つだけで、system prompt の `<available_skills>` に広告されます。本文はプロンプトに入れず、executor が `read` で読むかどうかに委ねます。読んだかどうかは試行ごとの `skill_invoked`、コンソールの `Skill fired:`、`timing.json`、`benchmark.json` の `skill_invocation` で確認できます。未発火の試行は採点せず失敗（`_skill_not_fired`）とし、任意で `config.skill_fire_timeout_seconds` を指定すると、その秒数以内に読まれなければ打ち切ります（既定 0 で無効）。baseline と judge には適用しません。executor のツールは既定で `read` だけで、追加は `config.tools` で許可します。
 
 ## 評価データ
 

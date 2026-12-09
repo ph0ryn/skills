@@ -50,7 +50,7 @@ Two roles, both mandatory:
 
 ### How the skill reaches the executor
 
-`skillcheck` registers the target as a pi skill (`--skill <SKILL.md>`) with discovery off, advertises it in the system prompt as `<available_skills>`, and sends only the scenario as the prompt. The executor must call `read` on the skill file itself; the body is never pasted into the prompt and `/skill:` is not used. That means the skill may not fire at all, which is measured: `skill_invoked` per trial, `Skill fired: n/m` in the console, `timing.json`, and `benchmark.json` → `skill_invocation`. Read that before blaming the body — a non-fired run says nothing about instruction quality.
+`skillcheck` registers the target as a pi skill (`--skill <SKILL.md>`) with discovery off, advertises it in the system prompt as `<available_skills>`, and sends only the scenario as the prompt. The executor must call `read` on the skill file itself; the body is never pasted into the prompt and `/skill:` is not used. A with-skill trial that answers without loading the skill fails as `_skill_not_fired` (the output is not graded), and, if you set `config.skill_fire_timeout_seconds`, pi is killed when the skill is not loaded within that many seconds (default `0` = no cap). Baseline and judge are exempt. Firing is recorded as `skill_invoked` per trial, `Skill fired: n/m` in the console, `timing.json`, and `benchmark.json` → `skill_invocation`. When trials fail this way, fix the description or the scenario before touching the body — a non-fired run says nothing about instruction quality.
 
 ### Pitfall: the executor has no tools beyond `read`
 

@@ -4,7 +4,7 @@ skillcheck は、Agent Skill を pi の skill として blank-slate executor に
 
 ## 入力
 
-`<skill>/SKILL.md` と `<skill>/evals/eval.yaml`、`eval.yaml` が指す `tasks/*.yaml` を読む。SKILL.md には frontmatter の `name` と `description` が要る。pi は description の無い skill を読み込まず、name を skill の識別子にするため、どちらかが欠けた SKILL.md はモデルを呼ぶ前に失敗させる。eval.yaml の `skill` は小文字の kebab-case でなければならない。`config.model` は `provider/model-id` 形式で、明示的に指定されなければならない。`config.timeout_seconds` は正の数、`config.trials_per_task` と `config.workers` は正の整数であること。`config.tools` を指定する場合、pi のツール名（英数字・`_`・`*` のみ）の配列でなければならない。違反した設定は受け付けない。
+`<skill>/SKILL.md` と `<skill>/evals/eval.yaml`、`eval.yaml` が指す `tasks/*.yaml` を読む。SKILL.md には frontmatter の `name` と `description` が要る。pi は description の無い skill を読み込まず、name を skill の識別子にするため、どちらかが欠けた SKILL.md はモデルを呼ぶ前に失敗させる。eval.yaml の `skill` は小文字の kebab-case でなければならない。`config.model` は `provider/model-id` 形式で、明示的に指定されなければならない。`config.timeout_seconds` は正の数、`config.trials_per_task` と `config.workers` は正の整数であること。`config.skill_fire_timeout_seconds` は 0 以上の数値で、0（既定）は発火期限なしとする。`config.tools` を指定する場合、pi のツール名（英数字・`_`・`*` のみ）の配列でなければならない。違反した設定は受け付けない。
 
 ## 出力
 
@@ -18,7 +18,9 @@ executor と LLM judge は、どちらも隔離された pi の print セッシ�
 
 executor への skill は本文を連結せず、pi の skill 機構に載せる。`--no-skills` で探索を止めたうえで評価対象だけを `--skill <SKILL.md>` で登録し、system prompt に `<available_skills>`（name / description / location）を渡す。pi は `--system-prompt` 指定時にその節を自動で足さないため、この広告は skillcheck が描画する。本文の読み込みは executor の `read` 呼び出しに任せ、プロンプトには `/skill:` も本文も入れない。baseline（without_skill）は `--skill` を渡さず、広告も出さない。judge にはシナリオと出力と rubric だけを渡し、skill も `--skill` も渡さない。
 
-executor が SKILL.md を読んだかは、JSON ストリームの tool 呼び出し（`tool_execution_start` と assistant の toolCall）の引数に SKILL.md のパスが現れたかで判定する。結果は試行ごとの `skill_invoked`、`timing.json` の `skill_invoked` 集計、`benchmark.json` の `skill_invocation` に残す。未発火でも実行は失敗させない。scenario が skill を必要としない、あるいは description が trigger しない場合、未発火はそれ自体が評価結果だからだ。
+executor が SKILL.md を読んだかは、JSON ストリームの tool 呼び出し（`tool_execution_start` と assistant の toolCall）の引数に SKILL.md のパスが現れたかで判定する。結果は試行ごとの `skill_invoked`、`timing.json` の `skill_invoked` 集計、`benchmark.json` の `skill_invocation` に残す。
+
+with_skill の試行が発火せずに終わった場合、その出力は skill の指示を反映していないので採点せず失敗にする（`_skill_not_fired`）。さらに `config.skill_fire_timeout_seconds`（既定 0 で無効）を過ぎても発火しなければ pi を打ち切って失敗させる。期限は正しさの判定ではなく、モデルの初動が遅い前提で費用を抑えるための任意設定だ。どちらも baseline と judge には適用しない。
 
 pi の JSON ストリームから assistant の text ブロックを連結して出力とし、各 assistant メッセージの `usage` を合算して記録する。JSON として parse できない行や assistant メッセージが無いストリームは失敗として扱い、空の出力で pass にしない。
 

@@ -13,7 +13,7 @@ afterEach(async () => {
   }
 });
 
-async function fixture(options: { mode?: string; timeout?: number; graders?: boolean; tools?: string[] } = {}) {
+async function fixture(options: { mode?: string; timeout?: number; graders?: boolean; tools?: string[]; fireTimeout?: number } = {}) {
   const root = await mkdtemp(join(tmpdir(), "skillcheck-test-"));
   temporaryDirs.push(root);
   const bin = join(root, "bin");
@@ -24,7 +24,11 @@ async function fixture(options: { mode?: string; timeout?: number; graders?: boo
   const evalPath = join(skill, "evals", "eval.yaml");
   await writeFile(evalPath, Bun.YAML.stringify({
     name: "demo-eval", skill: "demo",
-    config: { model: "test/pi", trials_per_task: 2, timeout_seconds: options.timeout ?? 3, ...(options.tools ? { tools: options.tools } : {}) },
+    config: {
+      model: "test/pi", trials_per_task: 2, timeout_seconds: options.timeout ?? 3,
+      ...(options.tools ? { tools: options.tools } : {}),
+      ...(options.fireTimeout !== undefined ? { skill_fire_timeout_seconds: options.fireTimeout } : {}),
+    },
     tasks: ["tasks/*.yaml"],
     graders: options.graders === false ? [] : [
       { name: "self-report", type: "self-report", config: { require_all_phases_ok: true } },
@@ -51,6 +55,7 @@ const judge = prompt.includes("## evaluated output");
 if (!judge && process.env.FAKE_PI_MODE === "baseline-fail" && !args.includes("--skill")) { console.error("BASELINE_FAILURE"); process.exit(9); }
 if (judge && process.env.FAKE_PI_MODE === "judge-fail") { console.error("JUDGE_FAILURE"); process.exit(8); }
 const skillPath = args.includes("--skill") ? args[args.indexOf("--skill") + 1] : "";
+if (process.env.FAKE_PI_MODE === "slow-fire") { await Bun.sleep(500); }
 if (skillPath && process.env.FAKE_PI_MODE !== "no-skill-read") {
   console.log(JSON.stringify({ type: "tool_execution_start", toolCallId: "call_1", toolName: "read", args: { path: skillPath } }));
 }
@@ -141,11 +146,12 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   expect(noMatch.code).toBe(2);
 }, 15000);
 
-test("trials record when the executor never loads the skill", async () => {
+test("a trial fails when the executor answers without loading the skill", async () => {
   const f = await fixture({ mode: "no-skill-read" });
   const result = await f.run([f.evalPath]);
-  expect(result.code, result.stderr + result.stdout).toBe(0);
+  expect(result.code, result.stderr + result.stdout).toBe(1);
   expect(result.stdout).toContain("NOT fired");
+  expect(result.stdout).toContain("_skill_not_fired");
   expect(result.stdout).toMatch(/Skill fired:\s+0\/2 trial\(s\)/);
   const iteration = join(f.root, ".results", "demo", "iteration-1");
   const timing = JSON.parse(await readFile(join(iteration, "scenario", "with_skill", "timing.json"), "utf8"));
@@ -153,6 +159,26 @@ test("trials record when the executor never loads the skill", async () => {
   expect(timing.trials.every((trial: { skill_invoked: boolean }) => trial.skill_invoked === false)).toBe(true);
   const benchmark = JSON.parse(await readFile(join(iteration, "benchmark.json"), "utf8"));
   expect(benchmark.skill_invocation.rate).toBe(0);
+  expect(benchmark.run_summary.with_skill.pass_rate.mean).toBe(0);
+});
+
+test("the skill fire deadline aborts the trial before the answer completes", async () => {
+  const f = await fixture({ mode: "slow-fire", fireTimeout: 0.1 });
+  const result = await f.run([f.evalPath, "--baseline"]);
+  expect(result.code, result.stderr + result.stdout).toBe(1);
+  expect(result.stdout).toContain("skill was not loaded within 0.1s");
+  const iteration = join(f.root, ".results", "demo", "iteration-1");
+  // Baseline has no skill to fire, so the deadline must not apply to it.
+  const baseline = JSON.parse(await readFile(join(iteration, "scenario", "without_skill", "timing.json"), "utf8"));
+  expect(baseline.trials).toHaveLength(2);
+  expect(baseline.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0 });
+});
+
+test("the skill fire deadline is off unless configured", async () => {
+  const f = await fixture({ mode: "slow-fire" });
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stderr + result.stdout).toBe(0);
+  expect(result.stdout).toMatch(/Skill fired:\s+2\/2 trial\(s\)/);
 });
 
 test("config.tools reaches the executor only; the judge and system prompt stay tool-free", async () => {
