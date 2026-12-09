@@ -1,13 +1,15 @@
 name: gemini-share-eval
 description: |
   gemini-share の評価スイート。
-  測る軸は (1) batchexecute 生レスポンス（約 90KB の 1 行 JSON）を全体読みせず必要範囲だけ切り出す低トークン規律、
-  (2) 概要・目次・指定番号の本文抜粋など要求された段階だけの出力、
-  (3) RPC error 5（data null）の即時報告と会話内容の推測防止。
+  実際の使い方（「URL これ見て」「これ実装しよう」「リンク確認して」「貼った画像見て」等）に即し、
+  (1) batchexecute 生レスポンスを全体読みせず必要範囲だけ切り出す低トークン規律、
+  (2) 会話の要点・複数ターンで確定した実装仕様・特定トピックの正確な抽出、
+  (3) 取得不能（data null / error 5）・添付バイナリ欠損・UI メタデータ非モデル名などの制約遵守
+  を測る。
   収束条件: unclear 0 と全 grader 通過が 2 回連続。
 
 skill: gemini-share
-version: "0.1"
+version: "0.2"
 
 config:
   trials_per_task: 2

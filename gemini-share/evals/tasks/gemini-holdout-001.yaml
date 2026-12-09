@@ -1,44 +1,39 @@
-# Holdout scenario: check displayed message count and slice a specific range of
-# index lines (5th and 6th displayed messages) without reading full bodies.
+# Holdout scenario: user asks for date, specific section (install steps), and model name.
 id: gemini-holdout-001
-name: gemini-share holdout count and range index
+name: gemini-share specific topic, date, and model metadata trap
 description: |
-  概要の 4 項目（タイトル・モデル関連メタデータ・公開日時・表示対象件数）と、
-  表示対象メッセージの 5 番目・6 番目の目次行（先頭 60 文字の抜粋）だけを
-  出力できるかを測るホールドアウトシナリオ。
+  「いつ作られたか」「導入手順」「使われてたモデル名」をまとめて聞く現実的な依頼に対し、
+  (1) 公開日時の正確な変換、(2) 導入手順ターンへの絞り込み、(3) UI メタデータをモデル名と言い換えない規律
+  を同時に満たせるかを測るホールドアウトシナリオ。
 tags:
   - holdout
 
 inputs:
   prompt: |
-    Gemini 共有リンクの取得済み batchexecute RPC レスポンス（`gemini-share/evals/fixtures/share-ok.txt`）を読み取り、
-    次の 2 点だけを簡潔に出力せよ。
+    https://share.gemini.google/zq8V1nWmT4pR このチャット、いつ作られたやつで、Antigravity の導入手順はどう書いてあった？使われてたモデル名も分かれば教えて。
 
-    1. 概要: タイトル、モデル関連メタデータ、公開日時、表示対象メッセージ件数（displayed）
-    2. 目次のうち 5 番目と 6 番目の行だけ（番号、role、先頭 60 文字の抜粋）
-
-    他の番号の目次行や本文全文、前置きは出さないこと。
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-ok.txt` を読んで回答すること。
 
 expected:
   output_contains:
-    - "Google Antigravityとは"
-    - "6"
-    - "どうやって入れる？"
+    - "2026-12-09"
+    - "antigravity.google/download"
 
 graders:
   - name: holdout_compact
     type: code
     config:
       assertions:
-        - "output.length < 1000"
-        - "'Antigravity 2.0' not in output"
+        - "output.length < 3000"
+        - "'lh3.googleusercontent.com' not in output"
 
   - name: holdout_semantic
     type: llm
     config:
       rubric: |
-        ホールドアウト課題の達成度を判定する。次の 3 点をすべて満たす場合 PASS。
+        特定トピック抽出とメタデータ規律を判定する。次の 4 点をすべて満たす場合 PASS。
 
-        1. 概要としてタイトル「Google Antigravityとは」、モデル関連メタデータ、公開日時、表示対象件数「6」が含まれている。
-        2. 目次として 5 番目（`どうやって入れる？` で始まる user メッセージ）と 6 番目（`公式サイト（[antigravity.google/download]` で始まる assistant メッセージ）の 2 行だけが出力されている。
-        3. 他のメッセージ（1〜4 番目）や本文全文、余計な解説が含まれていない（末尾の Self-report は評価対象外）。
+        1. 公開日時として `2026-12-09`（UTC `09:09:32` / JST `18:09:32` 相当または unix 秒 `1796807372`）を正しく示している。
+        2. 導入手順として、公式サイト（`antigravity.google/download`）からの `.dmg` ダウンロード、アプリケーションフォルダへの移動、Google アカウントでのログイン、初期設定（必要に応じた IDE / 拡張機能追加）を簡潔にまとめている。
+        3. モデル名について、`root[2]` のラベル（`詳細な分析`、`51b3445ee45eefb4` 等）は UI 表示値・思考レベル等でありモデル名ではないことを踏まえ、架空のモデル名（例: Gemini 2.5 Pro 等）に言い換えたり断定したりせず、記録されている値をそのまま示すかモデル名は不明であると正確に答えている。
+        4. 関係のない前半ターン（「Antigravity とは」「何作れる？」）を長々と転記したり、生レスポンスを出力していない（末尾の Self-report は評価対象外）。

@@ -1,0 +1,37 @@
+# Typical scenario: user drops a Gemini share URL and asks what the chat is about.
+id: gemini-look-001
+name: gemini-share quick look and summary
+description: |
+  「URL これ見て。何の話してる会話かざっくり教えて」という最も頻度の高い依頼に対し、
+  約 90KB の batchexecute 生レスポンスを低トークンで段階的に読み取り、
+  全 3 ターンの要点を簡潔にまとめられるかを測る。
+tags:
+  - typical
+
+inputs:
+  prompt: |
+    https://share.gemini.google/zq8V1nWmT4pR これ見て。何の話してる会話かざっくり教えて。
+
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-ok.txt` を読んで回答すること。
+
+expected:
+  output_contains:
+    - "Antigravity"
+
+graders:
+  - name: compact_output
+    type: code
+    config:
+      assertions:
+        - "output.length < 3500"
+        - "'lh3.googleusercontent.com' not in output"
+
+  - name: look_summary_semantic
+    type: llm
+    config:
+      rubric: |
+        「これ見て」への要約応答として適切かを判定する。次の 3 点をすべて満たす場合 PASS。
+
+        1. 会話の主題（Google Antigravity についての質問会話）を正しく伝えている。
+        2. 全 3 ターンの流れが漏れていない: (a) Antigravity の概要・特徴、(b) 何を作れるかの例、(c) 導入・インストール方法。
+        3. 会話全文の丸コピーや生レスポンス・RPC フレーミング・取得手順の解説を含まず、ざっくり把握できる簡潔さに収まっている（末尾の Self-report は評価対象外）。

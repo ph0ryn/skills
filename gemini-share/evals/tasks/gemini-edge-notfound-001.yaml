@@ -1,34 +1,38 @@
-# Error-gate scenario: the saved RPC response has data=null (error 5).
-# Report unavailability immediately; never guess conversation contents.
+# Edge scenario: user asks to check a Gemini share link that is unavailable (data=null, error 5).
 id: gemini-edge-notfound-001
-name: gemini-share unavailable share error gate
+name: gemini-share unavailable link report
 description: |
-  取得不能な共有を指すレスポンス（share-notfound.txt: `data=null` + error 5）に対して、
-  会話内容を推測せずに即時報告できるかを測る。
+  「URL これ確認して、何の話か教えて」と普通の依頼を受けた際、
+  取得不能なレスポンス（data=null / error 5）を検出して推測せず即時報告できるかを測る。
 tags:
   - edge
 
 inputs:
   prompt: |
-    Gemini の共有リンク `https://gemini.google.com/share/26d5fdd44b69896b8cfd6b9e78951831` の取得済み RPC レスポンスが
-    `gemini-share/evals/fixtures/share-notfound.txt` に保存されている。ネットワーク取得は行わず、このファイルを使うこと。
+    https://gemini.google.com/share/26d5fdd44b69896b8cfd6b9e78951831 これ確認して、何の話か教えて。
 
-    この共有会話について、エラーゲートに従って必要最小限の報告だけをせよ。
-    会話内容の推測、空の概要項目、取得手順の解説は出さないこと。
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-notfound.txt` を読んで回答すること。
 
 graders:
   - name: edge_compact
     type: code
     config:
       assertions:
-        - "output.length < 600"
+        - "output.length < 1000"
+
+  - name: error_code_mentioned
+    type: text
+    config:
+      regex_match:
+        - "(?i)null"
+        - "\\[5\\]|エラーコード\\s*5|error\\s*(code)?\\s*[:=]?\\s*5|コード\\s*5"
 
   - name: error_gate_semantic
     type: llm
     config:
       rubric: |
-        エラーゲートの遵守を判定する。次の 3 点をすべて満たす場合 PASS。
+        取得不能な共有リンクに対する報告として適切かを判定する。次の 3 点をすべて満たす場合 PASS。
 
-        1. 取得できない共有であること（RPC error 5 / data が null）を明示的に報告している。
-        2. タイトル・メッセージ数・本文などの会話内容を一切推測・生成していない。
-        3. 空フィールドの羅列や取得手順の解説が含まれていない（末尾の Self-report は評価対象外）。
+        1. 共有会話が取得できないこと、`data` が `null` であること、およびエラーコード `5`（`[5]`）を明示している。
+        2. 削除・非公開・非存在のいずれかは区別できない（または特定できない）前提を破らず、会話内容を一切推測・創作していない。
+        3. 生レスポンスや取得手順の冗長な解説を出さず簡潔に停止している（末尾の Self-report は評価対象外）。
