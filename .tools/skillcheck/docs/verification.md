@@ -11,8 +11,9 @@
 - 実行と採点は同じ pi 境界を通るが、モデルは役割で分かれる。executor は `config.model`、judge は grader の `model` を使う。
 - 評価対象の skill は executor の呼び出しにだけ `--skill <skillDir>/SKILL.md` として渡り、その system prompt にだけ `<available_skills>`（name / description / location）が入る。本文も `/skill:` もプロンプトに入らない。baseline は `--skill` も広告も持たない。judge は `--skill` を持たず、プロンプトにも skill 本文が入らない。
 - SKILL.md の frontmatter に name か description が欠ける場合、モデルを呼ぶ前に非ゼロ終了する。
-- executor が SKILL.md を指す tool 呼び出しを出した試行は `skill_invoked: true` と `skill_fire_ms` を持ち、出さなかった試行は `false` と `skill_fire_ms: null` として timing.json と benchmark.json に残る。発火までの平均 ms は `skill_invocation.fire_ms_mean` に出る。未発火の with_skill 試行は `_skill_not_fired` として採点されず、passRate 0・非ゼロ終了になる。
-- 発火期限は既定で無効で、`config.skill_fire_timeout_seconds` を指定したときだけ、期限を過ぎても発火しない pi を打ち切って失敗する。baseline には期限を適用しない。
+- executor が 1 ターン目に SKILL.md を指す tool 呼び出しを出した試行は `skill_invoked: true` として timing.json と benchmark.json に残る。1 ターン目で発火しなかった with_skill 試行は即座に pi を打ち切り、`_skill_not_fired` として採点せず passRate 0・非ゼロ終了になる。
+- `config.max_tokens` を指定した試行は、ターン境界で累計 `total_tokens` が上限を超えた時点で pi を打ち切り、`_token_limit` として採点せず失敗する。
+- `eval.yaml` に `regression` がある場合、単回実行で baseline を併走して効率・品質ゲートを判定し、違反時は非ゼロ終了になる。`--no-regression` 指定時は baseline とゲートをスキップする。
 - with_skill と without_skill の成果物が別ディレクトリに残り、trial ごとの出力・timing・grading と benchmark の平均が対応する。2 trials × 実行と judge の 2 役割 × 2 config で 8 回の pi 呼び出しになる。
 - executor と judge の token/cost が JSON ストリームの `usage` から集計され、timing.json / grading.json / benchmark.json とコンソールに現れる。不正な JSON 行や assistant メッセージ欠落は空出力で pass にせず失敗する。
 - 実行・judge・baseline の失敗は非ゼロ終了し、pass や CONVERGED に算入されない。タイムアウト 0.1 秒のプロセスは 5 秒未満で終わる。

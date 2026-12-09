@@ -13,7 +13,14 @@ afterEach(async () => {
   }
 });
 
-async function fixture(options: { mode?: string; timeout?: number; graders?: boolean; tools?: string[]; fireTimeout?: number } = {}) {
+async function fixture(options: {
+  mode?: string;
+  timeout?: number;
+  graders?: boolean;
+  tools?: string[];
+  maxTokens?: number;
+  regression?: Record<string, unknown>;
+} = {}) {
   const root = await mkdtemp(join(tmpdir(), "skillcheck-test-"));
   temporaryDirs.push(root);
   const bin = join(root, "bin");
@@ -27,8 +34,9 @@ async function fixture(options: { mode?: string; timeout?: number; graders?: boo
     config: {
       model: "test/pi", trials_per_task: 2, timeout_seconds: options.timeout ?? 3,
       ...(options.tools ? { tools: options.tools } : {}),
-      ...(options.fireTimeout !== undefined ? { skill_fire_timeout_seconds: options.fireTimeout } : {}),
+      ...(options.maxTokens !== undefined ? { max_tokens: options.maxTokens } : {}),
     },
+    ...(options.regression !== undefined ? { regression: options.regression } : {}),
     tasks: ["tasks/*.yaml"],
     graders: options.graders === false ? [] : [
       { name: "self-report", type: "self-report", config: { require_all_phases_ok: true } },
@@ -41,6 +49,7 @@ async function fixture(options: { mode?: string; timeout?: number; graders?: boo
   }));
   const output = "DELIVERABLE\n## Self-report\n### Phase trace\n- Understanding: OK\n- Planning: OK\n- Execution: OK\n- Formatting: OK\n### Unclear points\n(none)\n### Discretionary fill-ins\n(none)\n### Retries\n0\n";
   const judgeOutput = "PASS: yes\nSCORE: 100\nREASON: checked";
+  const judgeFailOutput = "PASS: no\nSCORE: 0\nREASON: missing skill deliverable";
   const execUsage = { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 150, cost: { total: 0.0015 } };
   const judgeUsage = { input: 20, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 30, cost: { total: 0.0003 } };
   await writeFile(join(bin, "pi"), `#!/usr/bin/env bun
@@ -48,19 +57,45 @@ import { appendFileSync } from "node:fs";
 const args = process.argv.slice(2);
 const prompt = await Bun.stdin.text();
 appendFileSync(process.env.CALLS, JSON.stringify({ args, prompt }) + "\\n");
-if (process.env.FAKE_PI_MODE === "fail") { console.error("PI_FAILURE"); process.exit(7); }
-if (process.env.FAKE_PI_MODE === "hang") { setInterval(() => {}, 1000); await new Promise(() => {}); }
-if (process.env.FAKE_PI_MODE === "bad-json") { console.log("NOT_JSON"); process.exit(0); }
+const mode = process.env.FAKE_PI_MODE;
+if (mode === "fail") { console.error("PI_FAILURE"); process.exit(7); }
+if (mode === "hang") { setInterval(() => {}, 1000); await new Promise(() => {}); }
+if (mode === "bad-json") { console.log("NOT_JSON"); process.exit(0); }
 const judge = prompt.includes("## evaluated output");
-if (!judge && process.env.FAKE_PI_MODE === "baseline-fail" && !args.includes("--skill")) { console.error("BASELINE_FAILURE"); process.exit(9); }
-if (judge && process.env.FAKE_PI_MODE === "judge-fail") { console.error("JUDGE_FAILURE"); process.exit(8); }
+if (!judge && mode === "baseline-fail" && !args.includes("--skill")) { console.error("BASELINE_FAILURE"); process.exit(9); }
+if (judge && mode === "judge-fail") { console.error("JUDGE_FAILURE"); process.exit(8); }
 const skillPath = args.includes("--skill") ? args[args.indexOf("--skill") + 1] : "";
-if (process.env.FAKE_PI_MODE === "slow-fire") { await Bun.sleep(500); }
-if (skillPath && process.env.FAKE_PI_MODE !== "no-skill-read") {
+if (!judge && mode === "no-skill-read-multi") {
+  // Turn 1 emits a non-skill tool call and would stall on turn 2 if not killed.
+  const turn1 = { role: "assistant", content: [{ type: "toolCall", name: "read", arguments: { path: "other.md" } }], usage: ${JSON.stringify(execUsage)}, stopReason: "toolUse" };
+  console.log(JSON.stringify({ type: "message_end", message: turn1 }));
+  await Bun.sleep(5000);
+  process.exit(0);
+}
+if (!judge && mode === "over-tokens") {
+  if (skillPath) {
+    console.log(JSON.stringify({ type: "tool_execution_start", toolCallId: "call_1", toolName: "read", args: { path: skillPath } }));
+  }
+  const bigUsage = { input: 120, output: 80, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 200, cost: { total: 0.002 } };
+  const turn1 = { role: "assistant", content: [{ type: "text", text: "PARTIAL" }], usage: bigUsage, stopReason: "toolUse" };
+  console.log(JSON.stringify({ type: "message_end", message: turn1 }));
+  await Bun.sleep(5000);
+  process.exit(0);
+}
+if (skillPath && mode !== "no-skill-read") {
   console.log(JSON.stringify({ type: "tool_execution_start", toolCallId: "call_1", toolName: "read", args: { path: skillPath } }));
 }
-const text = judge ? ${JSON.stringify(judgeOutput)} : ${JSON.stringify(output)};
-const usage = judge ? ${JSON.stringify(judgeUsage)} : ${JSON.stringify(execUsage)};
+const isBaselineExec = !judge && !skillPath;
+const text = judge
+  ? (mode === "regression-gain" && prompt.includes("BASELINE_WEAK") ? ${JSON.stringify(judgeFailOutput)} : ${JSON.stringify(judgeOutput)})
+  : (mode === "regression-gain" && isBaselineExec ? "BASELINE_WEAK\\n" + ${JSON.stringify(output)} : ${JSON.stringify(output)});
+const usage = judge
+  ? ${JSON.stringify(judgeUsage)}
+  : (mode === "regression-tie-more-tokens" && skillPath
+      ? { input: 200, output: 100, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 300, cost: { total: 0.003 } }
+      : mode === "regression-gain" && skillPath
+        ? { input: 250, output: 100, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 350, cost: { total: 0.0035 } }
+        : ${JSON.stringify(execUsage)});
 const message = { role: "assistant", content: [{ type: "text", text }], usage, stopReason: "stop" };
 console.log(JSON.stringify({ type: "message_start", message: { ...message, content: [] } }));
 console.log(JSON.stringify({ type: "message_end", message }));
@@ -128,8 +163,7 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   expect(benchmark.run_summary.with_skill.token_usage.total_tokens).toBe(300);
   expect(benchmark.run_summary.with_skill.token_usage.input).toBe(200);
   expect(benchmark.run_summary.with_skill.token_usage.output).toBe(100);
-  expect(benchmark.skill_invocation).toMatchObject({ trials: 2, invoked: 2, rate: 1 });
-  expect(typeof benchmark.skill_invocation.fire_ms_mean).toBe("number");
+  expect(benchmark.skill_invocation).toEqual({ trials: 2, invoked: 2, rate: 1 });
   expect(result.stdout).toContain("TOKENS: executor total=300");
   expect(result.stdout).toMatch(/Skill fired:\s+2\/2 trial\(s\)/);
   for (const config of ["with_skill", "without_skill"]) {
@@ -137,16 +171,9 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
     const timing = JSON.parse(await readFile(join(iteration, "scenario", config, "timing.json"), "utf8"));
     expect(timing.token_usage.total_tokens).toBe(300);
     expect(timing.trials[0].token_usage.total_tokens).toBe(150);
-    expect(timing.skill_invoked).toMatchObject(
+    expect(timing.skill_invoked).toEqual(
       config === "with_skill" ? { trials: 2, invoked: 2, rate: 1 } : { trials: 2, invoked: 0, rate: 0 },
     );
-    if (config === "with_skill") {
-      expect(typeof timing.skill_invoked.fire_ms_mean).toBe("number");
-      expect(typeof timing.trials[0].skill_fire_ms).toBe("number");
-    } else {
-      expect(timing.skill_invoked.fire_ms_mean).toBe(null);
-      expect(timing.trials[0].skill_fire_ms).toBe(null);
-    }
     const grading = JSON.parse(await readFile(join(iteration, "scenario", config, "grading.json"), "utf8"));
     expect(grading.judge_token_usage.total_tokens).toBe(60);
   }
@@ -154,42 +181,76 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   expect(noMatch.code).toBe(2);
 }, 15000);
 
-test("a trial fails when the executor answers without loading the skill", async () => {
-  const f = await fixture({ mode: "no-skill-read" });
+test("a trial kills pi immediately when turn 1 finishes without loading the skill", async () => {
+  const f = await fixture({ mode: "no-skill-read-multi", timeout: 10 });
+  const start = performance.now();
   const result = await f.run([f.evalPath]);
+  expect(performance.now() - start).toBeLessThan(3000);
   expect(result.code, result.stderr + result.stdout).toBe(1);
   expect(result.stdout).toContain("NOT fired");
   expect(result.stdout).toContain("_skill_not_fired");
   expect(result.stdout).toMatch(/Skill fired:\s+0\/2 trial\(s\)/);
+  // Graders (including LLM judge) must be skipped when turn 1 did not fire.
+  const calls = (await readFile(f.callsPath, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  expect(calls.filter(call => call.prompt.includes("## evaluated output"))).toHaveLength(0);
   const iteration = join(f.root, ".results", "demo", "iteration-1");
   const timing = JSON.parse(await readFile(join(iteration, "scenario", "with_skill", "timing.json"), "utf8"));
-  expect(timing.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0, fire_ms_mean: null });
-  expect(timing.trials.every((trial: { skill_invoked: boolean }) => trial.skill_invoked === false)).toBe(true);
+  expect(timing.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0 });
+  expect(timing.token_usage.total_tokens).toBe(300);
   const benchmark = JSON.parse(await readFile(join(iteration, "benchmark.json"), "utf8"));
   expect(benchmark.skill_invocation.rate).toBe(0);
   expect(benchmark.run_summary.with_skill.pass_rate.mean).toBe(0);
 });
 
-test("the skill fire deadline aborts the trial before the answer completes", async () => {
-  const f = await fixture({ mode: "slow-fire", fireTimeout: 0.1 });
-  const result = await f.run([f.evalPath, "--baseline"]);
+test("config.max_tokens kills pi at the turn boundary and skips graders", async () => {
+  const f = await fixture({ mode: "over-tokens", maxTokens: 180, timeout: 10 });
+  const start = performance.now();
+  const result = await f.run([f.evalPath]);
+  expect(performance.now() - start).toBeLessThan(3000);
   expect(result.code, result.stderr + result.stdout).toBe(1);
-  expect(result.stdout).toContain("skill was not loaded within 0.1s");
-  const iteration = join(f.root, ".results", "demo", "iteration-1");
-  // Baseline has no skill to fire, so the deadline must not apply to it.
-  const baseline = JSON.parse(await readFile(join(iteration, "scenario", "without_skill", "timing.json"), "utf8"));
-  expect(baseline.trials).toHaveLength(2);
-  expect(baseline.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0, fire_ms_mean: null });
+  expect(result.stdout).toContain("_token_limit");
+  expect(result.stdout).toContain("used 200 > limit 180");
+  const calls = (await readFile(f.callsPath, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  expect(calls.filter(call => call.prompt.includes("## evaluated output"))).toHaveLength(0);
+  const timing = JSON.parse(await readFile(join(f.root, ".results", "demo", "iteration-1", "scenario", "with_skill", "timing.json"), "utf8"));
+  expect(timing.token_usage.total_tokens).toBe(400);
+  const invalid = await fixture({ maxTokens: 0 });
+  const invalidResult = await invalid.run([invalid.evalPath]);
+  expect(invalidResult.code).not.toBe(0);
+  expect(invalidResult.stderr + invalidResult.stdout).toContain("max_tokens must be a positive integer");
 });
 
-test("the skill fire deadline is off unless configured", async () => {
-  const f = await fixture({ mode: "slow-fire" });
-  const result = await f.run([f.evalPath]);
-  expect(result.code, result.stderr + result.stdout).toBe(0);
-  expect(result.stdout).toMatch(/Skill fired:\s+2\/2 trial\(s\)/);
-  const timing = JSON.parse(await readFile(join(f.root, ".results", "demo", "iteration-1", "scenario", "with_skill", "timing.json"), "utf8"));
-  // Time-to-fire is recorded, so a deadline can be chosen from observed data.
-  expect(timing.skill_invoked.fire_ms_mean).toBeGreaterThanOrEqual(400);
+test("eval regression config runs baseline, enforces efficiency gate, and respects --no-regression", async () => {
+  // Tie on pass_rate with higher tokens fails the regression gate.
+  const tied = await fixture({ mode: "regression-tie-more-tokens", regression: { min_pass_rate_delta: 0 } });
+  const tiedResult = await tied.run([tied.evalPath]);
+  expect(tiedResult.code, tiedResult.stderr + tiedResult.stdout).toBe(1);
+  expect(tiedResult.stdout).toContain("Regression:                     FAIL");
+  const tiedBench = JSON.parse(await readFile(join(tied.root, ".results", "demo", "iteration-1", "benchmark.json"), "utf8"));
+  expect(tiedBench.regression.pass).toBe(false);
+  expect(tiedBench.regression.metrics.pass_rate_delta).toBe(0);
+  expect(tiedBench.regression.metrics.token_delta).toBe(300);
+
+  // --no-regression skips both baseline execution and the regression gate.
+  const skipped = await tied.run([tied.evalPath, "--no-regression"]);
+  expect(skipped.code, skipped.stderr + skipped.stdout).toBe(0);
+  const skippedBench = JSON.parse(await readFile(join(tied.root, ".results", "demo", "iteration-2", "benchmark.json"), "utf8"));
+  expect(skippedBench.regression).toBeUndefined();
+  expect(skippedBench.run_summary.without_skill).toBeUndefined();
+
+  // Pass-rate gain passes unless max_token_ratio is exceeded.
+  const gain = await fixture({ mode: "regression-gain", regression: { min_pass_rate_delta: 0, max_token_ratio: 3 } });
+  const gainResult = await gain.run([gain.evalPath]);
+  expect(gainResult.code, gainResult.stderr + gainResult.stdout).toBe(0);
+  expect(gainResult.stdout).toContain("Regression:                     PASS");
+  const gainBench = JSON.parse(await readFile(join(gain.root, ".results", "demo", "iteration-1", "benchmark.json"), "utf8"));
+  expect(gainBench.regression.pass).toBe(true);
+  expect(gainBench.regression.metrics.pass_rate_delta).toBeGreaterThan(0);
+
+  const strictRatio = await fixture({ mode: "regression-gain", regression: { max_token_ratio: 1.5 } });
+  const strictResult = await strictRatio.run([strictRatio.evalPath]);
+  expect(strictResult.code, strictResult.stderr + strictResult.stdout).toBe(1);
+  expect(strictResult.stdout).toContain("max_token_ratio");
 });
 
 test("config.tools reaches the executor only; the judge and system prompt stay tool-free", async () => {

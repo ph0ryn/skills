@@ -41,6 +41,32 @@ interface Grader {
   config: Record<string, unknown>;
 }
 
+interface RegressionConfig {
+  enabled?: boolean;
+  // Minimum allowed (with_skill.pass_rate - without_skill.pass_rate). Default: 0.
+  min_pass_rate_delta?: number;
+  // When pass_rate is not improved (delta <= 0), fail if with_skill uses more
+  // total_tokens than without_skill. Default: true.
+  require_gain_or_savings?: boolean;
+  // Optional maximum allowed (with_skill.total_tokens / without_skill.total_tokens).
+  max_token_ratio?: number;
+}
+
+interface RegressionResult {
+  pass: boolean;
+  reasons: string[];
+  metrics: {
+    pass_rate_delta: number;
+    token_delta: number;
+    token_ratio: number | null;
+  };
+  tasks: Array<{
+    task_id: string;
+    pass_rate_delta: number;
+    token_delta: number;
+  }>;
+}
+
 interface EvalConfig {
   name: string;
   description?: string;
@@ -55,10 +81,11 @@ interface EvalConfig {
     // Executor-only pi tool allowlist (e.g. ["bash"]). The LLM judge is
     // always tool-free regardless of this value.
     tools?: string[];
-    // Seconds the executor may spend before loading SKILL.md; 0 disables the
-    // cap. Ignored without a registered skill.
-    skill_fire_timeout_seconds?: number;
+    // Optional executor token ceiling per trial; pi is killed at the first
+    // turn boundary where cumulative total_tokens exceeds this value.
+    max_tokens?: number;
   };
+  regression?: RegressionConfig;
   metrics?: Metric[];
   graders?: Grader[];
   tasks: string[];
@@ -88,8 +115,7 @@ interface PiResult {
   text: string;
   usage: PiUsage;
   skillInvoked: boolean;
-  // Milliseconds from process start to the first tool call that names SKILL.md.
-  skillFireMs?: number;
+  aborted?: "not_fired_turn1" | "token_limit";
 }
 
 function emptyUsage(): PiUsage {
@@ -159,7 +185,6 @@ interface TaskTrial {
   durationMs: number;
   usage: PiUsage;
   skillInvoked: boolean;
-  skillFireMs?: number;
 }
 
 interface TaskResult {
@@ -388,7 +413,7 @@ async function executePi(
   timeoutSec: number,
   tools: readonly string[] = [],
   skill?: SkillTarget,
-  skillFireTimeoutSec = 0,
+  maxTokens = 0,
 ): Promise<PiResult> {
   if (typeof model !== "string" || !/^[^\s/]+\/\S+$/.test(model)) {
     throw new Error("config.model must be an explicit pi provider/model ID; see pi --list-models");
@@ -423,29 +448,16 @@ async function executePi(
   const usage = emptyUsage();
   let text = "";
   let skillInvoked = false;
-  let skillFireMs: number | undefined;
   let sawAssistant = false;
+  let assistantTurns = 0;
   let timedOut = false;
-  let fireTimedOut = false;
-  const startedAt = performance.now();
-  const markSkillFired = () => {
-    if (skillInvoked) return;
-    skillInvoked = true;
-    skillFireMs = Math.round(performance.now() - startedAt);
-  };
+  let aborted: "not_fired_turn1" | "token_limit" | undefined;
   const timer = setTimeout(() => {
     timedOut = true;
     child.kill("SIGKILL");
   }, timeoutSec * 1000);
-  const fireTimer = skill && skillFireTimeoutSec > 0
-    ? setTimeout(() => {
-      if (skillInvoked) return;
-      fireTimedOut = true;
-      child.kill("SIGKILL");
-    }, skillFireTimeoutSec * 1000)
-    : undefined;
   const handleLine = (line: string) => {
-    if (!line.trim()) return;
+    if (aborted || !line.trim()) return;
     let ev: PiJsonEvent;
     try {
       ev = JSON.parse(line) as PiJsonEvent;
@@ -453,14 +465,15 @@ async function executePi(
       throw new Error(`pi emitted non-JSON line: ${line.slice(0, 120)}`);
     }
     if (ev.type === "tool_execution_start" && toolCallTouchesSkill(ev.toolName ?? "", ev.args, skillPaths)) {
-      markSkillFired();
+      skillInvoked = true;
     }
     if (ev.type !== "message_end" || ev.message?.role !== "assistant") return;
     sawAssistant = true;
+    assistantTurns += 1;
     for (const block of ev.message.content ?? []) {
       if (block?.type === "text" && typeof block.text === "string") text += block.text;
       if (block?.type === "toolCall" && toolCallTouchesSkill(block.name ?? "", block.arguments, skillPaths)) {
-        markSkillFired();
+        skillInvoked = true;
       }
     }
     const u = ev.message.usage ?? {};
@@ -471,10 +484,21 @@ async function executePi(
     usage.reasoning += u.reasoning ?? 0;
     usage.totalTokens += u.totalTokens ?? 0;
     usage.cost += u.cost?.total ?? 0;
+    // Fail fast at turn boundaries: a skill that did not fire on turn 1 or an
+    // executor that blew its token budget is stopped before further turns run.
+    if (skill && assistantTurns === 1 && !skillInvoked) {
+      aborted = "not_fired_turn1";
+      child.kill("SIGKILL");
+      return;
+    }
+    if (maxTokens > 0 && usage.totalTokens > maxTokens) {
+      aborted = "token_limit";
+      child.kill("SIGKILL");
+    }
   };
   try {
-    // Consume stdout incrementally: the fire deadline has to be able to act
-    // while pi is still running, not after the whole response is buffered.
+    // Consume stdout incrementally so turn-1 non-firing and token-cap kills
+    // take effect before later turns execute.
     const stderrPromise = new Response(child.stderr).text();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -488,25 +512,31 @@ async function executePi(
         while (newline >= 0) {
           handleLine(buffer.slice(0, newline));
           buffer = buffer.slice(newline + 1);
+          if (aborted) break;
           newline = buffer.indexOf("\n");
+        }
+        if (aborted) {
+          await reader.cancel().catch(() => {});
+          break;
         }
       }
     } finally {
       reader.releaseLock();
     }
-    buffer += decoder.decode();
-    handleLine(buffer);
+    if (!aborted) {
+      buffer += decoder.decode();
+      handleLine(buffer);
+    }
     const [stderr, code] = await Promise.all([stderrPromise, child.exited]);
     if (timedOut) throw new Error(`pi timed out after ${timeoutSec}s`);
-    if (fireTimedOut) throw new Error(`skill was not loaded within ${skillFireTimeoutSec}s`);
+    if (aborted) return { text, usage, skillInvoked, aborted };
     if (code !== 0) {
       throw new Error(`pi exit ${code}; stderr=${stderr.slice(0, 500)}`);
     }
     if (!sawAssistant) throw new Error("pi JSON stream had no assistant message");
-    return { text, usage, skillInvoked, skillFireMs };
+    return { text, usage, skillInvoked };
   } finally {
     clearTimeout(timer);
-    if (fireTimer) clearTimeout(fireTimer);
     // A malformed stream can abort the read loop while pi is still running.
     if (child.exitCode === null) child.kill("SIGKILL");
   }
@@ -824,11 +854,8 @@ async function runOneTrial(
   let output = "";
   let usage = emptyUsage();
   let skillInvoked = false;
-  let skillFireMs: number | undefined;
-  // Off by default: the deadline is a cost guard, not a correctness check, and
-  // a safe value depends on the model's latency. The end-of-trial gate below
-  // catches non-firing regardless.
-  const fireTimeout = evalCfg.config?.skill_fire_timeout_seconds ?? 0;
+  let aborted: PiResult["aborted"];
+  const maxTokens = evalCfg.config?.max_tokens ?? 0;
   try {
     const result = await executePi(
       prompt,
@@ -836,12 +863,12 @@ async function runOneTrial(
       timeout,
       executorTools(evalCfg),
       withSkill ? skill : undefined,
-      withSkill ? fireTimeout : 0,
+      maxTokens,
     );
     output = result.text;
     usage = result.usage;
     skillInvoked = result.skillInvoked;
-    skillFireMs = result.skillFireMs;
+    aborted = result.aborted;
   } catch (e) {
     const message = `[runner-error] ${(e as Error).message}`;
     return {
@@ -854,16 +881,26 @@ async function runOneTrial(
   }
 
   const selfReport = requireSelfReport ? extractSelfReport(output) : null;
-  // A with-skill trial that never loaded the skill says nothing about the
-  // skill's instructions, so it fails instead of being graded as if it applied.
+  // A with-skill trial that did not load the skill on turn 1 says nothing about
+  // the skill's instructions, so it fails instead of being graded.
   if (withSkill && !skillInvoked) {
-    const message = `[skill-not-fired] executor answered without loading ${skill.mdPath}`;
+    const message = `[skill-not-fired] executor did not load ${skill.mdPath} on turn 1`;
     return {
       trial: trialNum, output, selfReport, passRate: 0,
       graders: [{ name: "_skill_not_fired", pass: false, score: 0, error: true, message, durationMs: Math.round(performance.now() - start) }],
       durationMs: Math.round(performance.now() - start),
       usage,
       skillInvoked: false,
+    };
+  }
+  if (aborted === "token_limit") {
+    const message = `[token-limit] executor exceeded config.max_tokens (used ${usage.totalTokens} > limit ${maxTokens})`;
+    return {
+      trial: trialNum, output, selfReport, passRate: 0,
+      graders: [{ name: "_token_limit", pass: false, score: 0, error: true, message, durationMs: Math.round(performance.now() - start) }],
+      durationMs: Math.round(performance.now() - start),
+      usage,
+      skillInvoked,
     };
   }
 
@@ -898,7 +935,6 @@ async function runOneTrial(
     durationMs: Math.round(performance.now() - start),
     usage,
     skillInvoked,
-    skillFireMs,
   };
 }
 
@@ -976,8 +1012,8 @@ function printTaskResult(
     if (config === "with_skill") {
       console.log(
         trial.skillInvoked
-          ? `    skill: fired (${trial.skillFireMs ?? "?"}ms)`
-          : `    skill: NOT fired (executor never loaded SKILL.md)`,
+          ? `    skill: fired`
+          : `    skill: NOT fired (executor did not load SKILL.md on turn 1)`,
       );
     }
     for (const g of trial.graders) {
@@ -1054,7 +1090,6 @@ async function persistTaskOutputs(
           trial: t.trial,
           duration_ms: t.durationMs,
           skill_invoked: t.skillInvoked,
-          skill_fire_ms: t.skillFireMs ?? null,
           token_usage: usageJson(t.usage),
         })),
         skill_invoked: countSkillInvoked(result.trials),
@@ -1122,15 +1157,70 @@ function countSkillInvoked(trials: TaskTrial[]): {
   trials: number;
   invoked: number;
   rate: number;
-  fire_ms_mean: number | null;
 } {
-  const fired = trials.filter((t) => t.skillInvoked);
-  const fireMs = fired.map((t) => t.skillFireMs).filter((ms): ms is number => ms !== undefined);
+  const invoked = trials.filter((t) => t.skillInvoked).length;
   return {
     trials: trials.length,
-    invoked: fired.length,
-    rate: trials.length === 0 ? 0 : Number((fired.length / trials.length).toFixed(3)),
-    fire_ms_mean: fireMs.length === 0 ? null : Math.round(fireMs.reduce((a, ms) => a + ms, 0) / fireMs.length),
+    invoked,
+    rate: trials.length === 0 ? 0 : Number((invoked / trials.length).toFixed(3)),
+  };
+}
+
+function evaluateRegression(
+  withSkill: TaskResult[],
+  withoutSkill: TaskResult[],
+  cfg: RegressionConfig,
+): RegressionResult {
+  const ws = stats(withSkill);
+  const bs = stats(withoutSkill);
+  const minPassRateDelta = cfg.min_pass_rate_delta ?? 0;
+  const requireGainOrSavings = cfg.require_gain_or_savings !== false;
+  const maxTokenRatio = cfg.max_token_ratio;
+
+  const passRateDelta = Number((ws.pass_rate.mean - bs.pass_rate.mean).toFixed(3));
+  const tokenDelta = ws.token_usage.total_tokens - bs.token_usage.total_tokens;
+  const tokenRatio = bs.token_usage.total_tokens > 0
+    ? Number((ws.token_usage.total_tokens / bs.token_usage.total_tokens).toFixed(3))
+    : null;
+
+  const reasons: string[] = [];
+  if (passRateDelta < minPassRateDelta) {
+    reasons.push(
+      `pass_rate delta ${passRateDelta} < min_pass_rate_delta ${minPassRateDelta} (with_skill=${ws.pass_rate.mean}, without_skill=${bs.pass_rate.mean})`,
+    );
+  }
+  if (requireGainOrSavings && passRateDelta <= 0 && tokenDelta > 0) {
+    reasons.push(
+      `skill did not improve pass_rate (delta=${passRateDelta}) and used +${tokenDelta} more tokens (with_skill=${ws.token_usage.total_tokens}, without_skill=${bs.token_usage.total_tokens})`,
+    );
+  }
+  if (maxTokenRatio !== undefined && tokenRatio !== null && tokenRatio > maxTokenRatio) {
+    reasons.push(
+      `token ratio ${tokenRatio}x > max_token_ratio ${maxTokenRatio}x (with_skill=${ws.token_usage.total_tokens}, without_skill=${bs.token_usage.total_tokens})`,
+    );
+  }
+
+  const baseById = new Map(withoutSkill.map((r) => [r.taskId, r]));
+  const tasks = withSkill.map((r) => {
+    const rb = baseById.get(r.taskId);
+    const wsTokens = sumUsage(r.trials.map((t) => t.usage)).totalTokens;
+    const bsTokens = rb ? sumUsage(rb.trials.map((t) => t.usage)).totalTokens : 0;
+    return {
+      task_id: r.taskId,
+      pass_rate_delta: Number((r.passRate - (rb?.passRate ?? 0)).toFixed(3)),
+      token_delta: wsTokens - bsTokens,
+    };
+  });
+
+  return {
+    pass: reasons.length === 0,
+    reasons,
+    metrics: {
+      pass_rate_delta: passRateDelta,
+      token_delta: tokenDelta,
+      token_ratio: tokenRatio,
+    },
+    tasks,
   };
 }
 
@@ -1138,6 +1228,7 @@ async function writeBenchmark(
   iterDir: string,
   withSkill: TaskResult[],
   baseline?: TaskResult[],
+  regression?: RegressionResult,
 ): Promise<string> {
   const ws = stats(withSkill);
   const benchmark: Record<string, unknown> = {
@@ -1154,6 +1245,9 @@ async function writeBenchmark(
       cost_usd: Number((ws.token_usage.cost_usd - bs.token_usage.cost_usd).toFixed(6)),
     };
   }
+  if (regression) {
+    benchmark.regression = regression;
+  }
   const outFile = join(iterDir, "benchmark.json");
   await writeFile(outFile, JSON.stringify(benchmark, null, 2) + "\n");
   return outFile;
@@ -1165,6 +1259,7 @@ interface RunEvalOptions {
   modelOverride?: string;
   skillOverride?: string;
   withBaseline?: boolean;
+  noRegression?: boolean;
 }
 
 interface RunEvalResult {
@@ -1173,13 +1268,14 @@ interface RunEvalResult {
   iterDir: string;
   results: TaskResult[];
   baselineResults?: TaskResult[];
+  regression?: RegressionResult;
 }
 
 async function runEval(
   evalPath: string,
   opts: RunEvalOptions = {},
 ): Promise<RunEvalResult> {
-  const { taskFilter, iterTag, modelOverride, skillOverride, withBaseline = false } = opts;
+  const { taskFilter, iterTag, modelOverride, skillOverride, withBaseline = false, noRegression = false } = opts;
   const evalCfgRaw = await loadYaml<EvalConfig>(evalPath);
   const evalCfg: EvalConfig = {
     ...evalCfgRaw,
@@ -1195,15 +1291,29 @@ async function runEval(
   if (typeof evalCfg.config?.model !== "string" || !/^[^\s/]+\/\S+$/.test(evalCfg.config.model)) {
     throw new Error("config.model must be an explicit pi provider/model ID; see pi --list-models");
   }
-  for (const key of ["trials_per_task", "workers"] as const) {
+  for (const key of ["trials_per_task", "workers", "max_tokens"] as const) {
     const value = evalCfg.config?.[key];
     if (value !== undefined && (!Number.isInteger(value) || value < 1)) throw new Error(`${key} must be a positive integer`);
   }
   const timeout = evalCfg.config?.timeout_seconds;
   if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error("timeout_seconds must be positive");
-  const fireTimeout = evalCfg.config?.skill_fire_timeout_seconds;
-  if (fireTimeout !== undefined && (!Number.isFinite(fireTimeout) || fireTimeout < 0)) {
-    throw new Error("skill_fire_timeout_seconds must be zero or positive (0 disables the cap)");
+  if (evalCfg.regression !== undefined) {
+    const reg = evalCfg.regression;
+    if (!reg || typeof reg !== "object" || Array.isArray(reg)) {
+      throw new Error("regression must be a mapping");
+    }
+    if (reg.enabled !== undefined && typeof reg.enabled !== "boolean") {
+      throw new Error("regression.enabled must be a boolean");
+    }
+    if (reg.min_pass_rate_delta !== undefined && (!Number.isFinite(reg.min_pass_rate_delta) || reg.min_pass_rate_delta < -1 || reg.min_pass_rate_delta > 1)) {
+      throw new Error("regression.min_pass_rate_delta must be a number in [-1, 1]");
+    }
+    if (reg.require_gain_or_savings !== undefined && typeof reg.require_gain_or_savings !== "boolean") {
+      throw new Error("regression.require_gain_or_savings must be a boolean");
+    }
+    if (reg.max_token_ratio !== undefined && (!Number.isFinite(reg.max_token_ratio) || reg.max_token_ratio <= 0)) {
+      throw new Error("regression.max_token_ratio must be a positive number");
+    }
   }
   const tools = evalCfg.config?.tools;
   if (tools !== undefined) {
@@ -1211,6 +1321,8 @@ async function runEval(
       throw new Error("config.tools must be an array of pi tool names, e.g. [bash, read]");
     }
   }
+  const regressionEnabled = !noRegression && evalCfg.regression !== undefined && evalCfg.regression.enabled !== false;
+  const runBaseline = withBaseline || regressionEnabled;
   const layout = await resolveLayout(evalPath, evalCfg);
   if (skillOverride && layout.layout === "skill-local") {
     layout.skillDir = join(dirname(layout.skillDir), skillOverride);
@@ -1223,7 +1335,8 @@ async function runEval(
   console.log(`Layout: ${layout.layout}`);
   console.log(`Skill file: ${skill.mdPath} (name: ${skill.name})`);
   if (iterTag) console.log(`Iteration tag: ${iterTag}`);
-  if (withBaseline) console.log(`Baseline: enabled (with_skill vs without_skill)`);
+  if (regressionEnabled) console.log(`Regression: enabled (with_skill vs without_skill efficiency gate)`);
+  else if (runBaseline) console.log(`Baseline: enabled (with_skill vs without_skill)`);
   console.log("");
 
   const tasks = await loadTasks(evalCfg, layout.baseDir, taskFilter);
@@ -1239,7 +1352,7 @@ async function runEval(
   // Baseline mode forces serial execution to keep pi rate limits
   // and process count predictable; parallel-with-baseline is a future
   // optimization. Single-config runs honor evalCfg.config.parallel.
-  const parallel = !withBaseline && evalCfg.config?.parallel === true;
+  const parallel = !runBaseline && evalCfg.config?.parallel === true;
   const workers = Math.max(1, evalCfg.config?.workers ?? 2);
   const results: TaskResult[] = [];
   const baselineResults: TaskResult[] = [];
@@ -1268,7 +1381,7 @@ async function runEval(
       printTaskResult(results.length, tasks.length, r, "with_skill");
       await persistTaskOutputs(iterDir, task, r, "with_skill");
 
-      if (withBaseline) {
+      if (runBaseline) {
         const rb = await runTask(layout.workspaceRoot, evalCfg, task, skill, false);
         baselineResults.push(rb);
         printTaskResult(results.length, tasks.length, rb, "without_skill");
@@ -1284,7 +1397,8 @@ async function runEval(
   );
   const fired = countSkillInvoked(results.flatMap((r) => r.trials));
   console.log(`Skill fired:                    ${fired.invoked}/${fired.trials} trial(s)`);
-  if (withBaseline && baselineResults.length) {
+  let regressionResult: RegressionResult | undefined;
+  if (runBaseline && baselineResults.length) {
     const overallBase = baselineResults.reduce((a, r) => a + r.passRate, 0) /
       baselineResults.length;
     const delta = (overall - overallBase) * 100;
@@ -1292,6 +1406,18 @@ async function runEval(
     console.log(
       `Delta:                          ${delta >= 0 ? "+" : ""}${delta.toFixed(1)} pt`,
     );
+    if (regressionEnabled) {
+      regressionResult = evaluateRegression(results, baselineResults, evalCfg.regression!);
+      console.log(`Regression:                     ${regressionResult.pass ? "PASS" : "FAIL"}`);
+      for (const reason of regressionResult.reasons) {
+        console.log(`  - ${reason}`);
+      }
+      for (const t of regressionResult.tasks) {
+        const pr = `${t.pass_rate_delta >= 0 ? "+" : ""}${(t.pass_rate_delta * 100).toFixed(1)}pt`;
+        const tk = `${t.token_delta >= 0 ? "+" : ""}${t.token_delta} tok`;
+        console.log(`  task ${t.task_id}: pass_rate ${pr}, tokens ${tk}`);
+      }
+    }
   }
   console.log("===========================================");
 
@@ -1299,11 +1425,15 @@ async function runEval(
     iterDir,
     results,
     baselineResults.length ? baselineResults : undefined,
+    regressionResult,
   );
   console.log(`Iteration written: ${iterDir}`);
   console.log(`Benchmark:        ${benchPath}`);
 
-  if ([...results, ...baselineResults].some((result) => result.trials.some((trial) => trial.graders.some((grader) => grader.error)))) {
+  if (
+    [...results, ...baselineResults].some((result) => result.trials.some((trial) => trial.graders.some((grader) => grader.error))) ||
+    (regressionResult && !regressionResult.pass)
+  ) {
     process.exitCode = 1;
   }
 
@@ -1313,6 +1443,7 @@ async function runEval(
     iterDir,
     results,
     baselineResults: baselineResults.length ? baselineResults : undefined,
+    regression: regressionResult,
   };
 }
 
@@ -1410,7 +1541,7 @@ async function runIterate(args: string[]) {
 
   for (let iter = startIter; iter < startIter + max; iter++) {
     console.log(`\n========== Iteration ${iter} ==========\n`);
-    const { results } = await runEval(evalPath, { taskFilter, iterTag: `iter-${iter}` });
+    const { results } = await runEval(evalPath, { taskFilter, iterTag: `iter-${iter}`, noRegression: true });
 
     const allUnclear = results.flatMap((r) =>
       r.trials.flatMap((t) => t.selfReport?.unclearPoints ?? [])
@@ -1506,6 +1637,7 @@ async function runCompare(args: string[]) {
       taskFilter,
       iterTag: `model-${model.replace(/[^a-z0-9-]/gi, "_")}`,
       modelOverride: model,
+      noRegression: true,
     });
     summary.push({ model, s: summarizeResults(results) });
   }
@@ -1551,6 +1683,7 @@ async function runVariant(args: string[]) {
       taskFilter,
       iterTag: `variant-${v.label}`,
       skillOverride: v.skill,
+      noRegression: true,
     });
     summary.push({ label: v.label, skill: v.skill, s: summarizeResults(results) });
   }
@@ -1595,12 +1728,19 @@ config:
   # critical axis is suspected to be unstable.
   trials_per_task: 2
   timeout_seconds: 240
-  # Optional cost guard: kill pi if the executor has not loaded SKILL.md within
-  # this many seconds. Pick a value above your model's normal first-action
-  # latency; 0 (the default) disables the cap.
-  # skill_fire_timeout_seconds: 60
+  # Optional executor token ceiling per trial; pi is stopped at the first turn
+  # boundary where cumulative total_tokens exceeds this value.
+  # max_tokens: 50000
   parallel: false
   model: "provider/model-id" # replace using pi --list-models
+
+# Optional regression gate: compare with_skill against without_skill and fail
+# if the skill hurts quality or adds tokens without improving pass_rate.
+# Skip ad-hoc with \`--no-regression\`.
+# regression:
+#   min_pass_rate_delta: 0
+#   require_gain_or_savings: true
+#   max_token_ratio: 2.0
 
 tasks:
   - "tasks/*.yaml"
@@ -1945,7 +2085,7 @@ async function main() {
     console.error("Usage:");
     console.error("  skillcheck init [--skill <name>] [--force]                          scaffold <skill>/evals/");
     console.error("  skillcheck audit [skill-dir ...] [--json]                          static skill checks (default: root skills)");
-    console.error("  skillcheck <eval.yaml> [--task <id>] [--baseline]                   single run (--baseline runs with_skill + without_skill)");
+    console.error("  skillcheck <eval.yaml> [--task <id>] [--baseline] [--no-regression] single run");
     console.error("  skillcheck iterate <eval.yaml> [--max N] [--task <id>]              iteration loop");
     console.error("  skillcheck compare <eval.yaml> --models <csv> [--task <id>]         multi-model comparison");
     console.error("  skillcheck variant <eval.yaml> --base <skill> --candidate <skill>   skill A/B exploration");
@@ -1978,7 +2118,8 @@ async function main() {
     ? args[args.indexOf("--task") + 1]
     : undefined;
   const withBaseline = args.includes("--baseline");
-  const { results } = await runEval(sub, { taskFilter, withBaseline });
+  const noRegression = args.includes("--no-regression");
+  const { results } = await runEval(sub, { taskFilter, withBaseline, noRegression });
   process.exit(results.every((r) => r.passRate === 1) && !process.exitCode ? 0 : 1);
 }
 

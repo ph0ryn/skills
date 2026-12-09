@@ -4,11 +4,11 @@ skillcheck は、Agent Skill を pi の skill として blank-slate executor に
 
 ## 入力
 
-`<skill>/SKILL.md` と `<skill>/evals/eval.yaml`、`eval.yaml` が指す `tasks/*.yaml` を読む。SKILL.md には frontmatter の `name` と `description` が要る。pi は description の無い skill を読み込まず、name を skill の識別子にするため、どちらかが欠けた SKILL.md はモデルを呼ぶ前に失敗させる。eval.yaml の `skill` は小文字の kebab-case でなければならない。`config.model` は `provider/model-id` 形式で、明示的に指定されなければならない。`config.timeout_seconds` は正の数、`config.trials_per_task` と `config.workers` は正の整数であること。`config.skill_fire_timeout_seconds` は 0 以上の数値で、0（既定）は発火期限なしとする。`config.tools` を指定する場合、pi のツール名（英数字・`_`・`*` のみ）の配列でなければならない。違反した設定は受け付けない。
+`<skill>/SKILL.md` と `<skill>/evals/eval.yaml`、`eval.yaml` が指す `tasks/*.yaml` を読む。SKILL.md には frontmatter の `name` と `description` が要る。pi は description の無い skill を読み込まず、name を skill の識別子にするため、どちらかが欠けた SKILL.md はモデルを呼ぶ前に失敗させる。eval.yaml の `skill` は小文字の kebab-case でなければならない。`config.model` は `provider/model-id` 形式で、明示的に指定されなければならない。`config.timeout_seconds` は正の数、`config.trials_per_task`・`config.workers`・`config.max_tokens`（任意）は正の整数であること。`config.tools` を指定する場合、pi のツール名（英数字・`_`・`*` のみ）の配列でなければならない。`regression` を指定する場合はマッピングで、`enabled`（既定 true）・`min_pass_rate_delta`（[-1, 1]、既定 0）・`require_gain_or_savings`（既定 true）・`max_token_ratio`（正の数、任意）を受け付ける。違反した設定は受け付けない。
 
 ## 出力
 
-各タスクの試行ごとに `output-trial-<n>.txt`、`timing.json`、`grading.json` を、with_skill と without_skill の別で残す。配置は `.results/<skill>/iteration-N/<task.id>/<config>/` だ。`timing.json` は executor の `token_usage`（input / output / cache_read / cache_write / reasoning / total_tokens / cost_usd）を試行ごとと合計で持ち、試行ごとの `skill_invoked` と `skill_fire_ms`（プロセス開始から SKILL.md を読むまでの ms）、およびその集計も持つ。`grading.json` は `judge_token_usage` を持つ。イテレーションには `benchmark.json` が付き、`skill_invocation`（試行数 / 発火数 / 発火率 / 発火までの平均 ms）と、`run_summary.with_skill` の `token_usage` に加えて baseline を走らせた場合は `run_summary.without_skill` と `delta`（total_tokens / cost_usd の差）が入る。反復ループの状態は `evals/ledger.yaml` に残る。
+各タスクの試行ごとに `output-trial-<n>.txt`、`timing.json`、`grading.json` を、with_skill と without_skill の別で残す。配置は `.results/<skill>/iteration-N/<task.id>/<config>/` だ。`timing.json` は executor の `token_usage`（input / output / cache_read / cache_write / reasoning / total_tokens / cost_usd）を試行ごとと合計で持ち、試行ごとの `skill_invoked` とその集計も持つ。`grading.json` は `judge_token_usage` を持つ。イテレーションには `benchmark.json` が付き、`skill_invocation`（試行数 / 発火数 / 発火率）と、`run_summary.with_skill` の `token_usage` に加えて baseline を走らせた場合は `run_summary.without_skill` と `delta`（total_tokens / cost_usd の差）、回帰試験を有効にした場合は `regression`（合否・理由・全体およびタスクごとの差分）が入る。反復ループの状態は `evals/ledger.yaml` に残る。
 
 grader の判定は、各 grader の pass 数を全 grader 数で割った passRate として現れる。`expected.output_contains` は常に検査され、指定文字列のうち出力に含まれる割合が点になる。タスクの passRate は試行の平均だ。
 
@@ -20,7 +20,9 @@ executor への skill は本文を連結せず、pi の skill 機構に載せる
 
 executor が SKILL.md を読んだかは、JSON ストリームの tool 呼び出し（`tool_execution_start` と assistant の toolCall）の引数に SKILL.md のパスが現れたかで判定する。結果は試行ごとの `skill_invoked`、`timing.json` の `skill_invoked` 集計、`benchmark.json` の `skill_invocation` に残す。
 
-with_skill の試行が発火せずに終わった場合、その出力は skill の指示を反映していないので採点せず失敗にする（`_skill_not_fired`）。さらに `config.skill_fire_timeout_seconds`（既定 0 で無効）を過ぎても発火しなければ pi を打ち切って失敗させる。期限は正しさの判定ではなく、モデルの初動が遅い前提で費用を抑えるための任意設定だ。妥当な値は `skill_fire_ms` の実測分布から決める。どちらも baseline と judge には適用しない。
+with_skill の試行で 1 ターン目の assistant 応答完了（`message_end`）までに SKILL.md が読まれなかった場合、その場で pi を打ち切り、採点せず失敗にする（`_skill_not_fired`）。また、`config.max_tokens` を指定した試行では、ターン境界の累計 `total_tokens` が上限を超えた時点で pi を打ち切り、採点せず失敗にする（`_token_limit`）。1 ターン目発火チェックは baseline と judge に適用せず、`config.max_tokens` は judge に適用しない。
+
+`eval.yaml` に `regression` が定義されている単回実行では、`--no-regression` を付けない限り `without_skill`（baseline）も自動で実行し、skill が無い方が効率的・高品質でないかを判定する。`pass_rate` の差分が `min_pass_rate_delta` 未満、品質向上なし（`delta <= 0`）かつトークン増（`require_gain_or_savings: true`）、またはトークン倍率が `max_token_ratio` 超過のいずれかで失敗（終了コード 1）とする。
 
 pi の JSON ストリームから assistant の text ブロックを連結して出力とし、各 assistant メッセージの `usage` を合算して記録する。JSON として parse できない行や assistant メッセージが無いストリームは失敗として扱い、空の出力で pass にしない。
 
@@ -39,7 +41,7 @@ Self-report は executor の出力末尾に強制する。Phase trace（Understa
 
 | 呼び出し | 契約 |
 | --- | --- |
-| `skillcheck <eval.yaml> [--task ID] [--baseline]` | 単回実行。`--baseline` はスキルあり／なしを両方走らせる。 |
+| `skillcheck <eval.yaml> [--task ID] [--baseline] [--no-regression]` | 単回実行。`--baseline` はスキルあり／なしを両方走らせる。`eval.yaml` に `regression` が定義されていれば自動で回帰試験を行い、`--no-regression` でスキップできる。 |
 | `skillcheck iterate <eval.yaml> [--max N] [--task ID]` | 反復実行。ledger に new / reseen のルールを記録し、unclear 0 と全通過が 2 回連続したら CONVERGED、new_unclear が 3 回連続で非減少なら DIVERGENCE-SIGNAL、上限に達したら CAPPED。 |
 | `skillcheck compare <eval.yaml> --models CSV [--task ID]` | モデルごとの正答率・所要時間・unclear 数を客観軸だけで比較する。 |
 | `skillcheck variant <eval.yaml> --base SKILL --candidate SKILL [--task ID]` | 二つのスキルを同じ軸で比較し、正答率 → unclear 数 → 所要時間の順で推奨を出す。 |

@@ -24,7 +24,7 @@
 
 発火の判定は `executePi` がストリームを読むついでに行う。`tool_execution_start` の `toolName` / `args` と、assistant メッセージの `toolCall` ブロックの引数を直列化し、SKILL.md の絶対パスか cwd からの相対パスを含めば `skillInvoked` を立てる。`read` に限らないのは、`bash` を allowlist した評価で `cat` 経由の読み込みも発火と数えるためだ。
 
-with_skill の試行は、終了時に `skillInvoked` が false なら `_skill_not_fired` だけを持つ失敗として返し、他の grader は走らせない。skill の指示を反映していない出力を採点しても意味がないためだ。発火期限は `config.skill_fire_timeout_seconds`（既定 0 で無効）で、baseline と judge には渡さない。正しさは終了時の判定が担保し、期限は費用を抑える任意の上限だ。
+with_skill の試行は、1 ターン目の assistant `message_end` 時点で `skillInvoked` が false ならその場で pi を終了させ、`_skill_not_fired` だけを持つ失敗として返して他の grader を走らせない。`config.max_tokens` が指定されている場合は、各ターン境界の累計 `total_tokens` が上限を超えた時点で同様に pi を終了させ、`_token_limit` で失敗にする。`eval.yaml` に `regression` がある単回実行では（`--no-regression` でない限り）baseline を併走させ、品質・トークン効率のゲートを `benchmark.json` の `regression` に残す。
 
 `pythonToJs` は `len(x)` と `in` / `not in` だけを JavaScript に読み替える狭い shim だ。`code` grader は `new Function` で JavaScript を実行するため、eval.yaml が信用できることが前提になる。
 
