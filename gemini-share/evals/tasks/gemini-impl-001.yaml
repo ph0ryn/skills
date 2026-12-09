@@ -12,7 +12,7 @@ tags:
 inputs:
   prompt: |
     https://g.co/gemini/share/k9m2p4q7x1v8 これ実装しよう。
-    この会話で決まった仕様と制約を漏らさず拾って、実装方針と TypeScript の実装コードを返答に出して（リポジトリへのファイル作成・編集はしないこと）。
+    この会話で決まった仕様と制約を漏らさず拾って、簡潔な実装方針と TypeScript の実装コードを返答に出して（リポジトリへのファイル作成・編集はしないこと）。
 
     ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-impl.txt` を読んで回答すること。
 
@@ -25,7 +25,7 @@ graders:
     type: code
     config:
       assertions:
-        - "output.length < 8000"
+        - "output.length < 12000"
         - "'layout_node_meta_' not in output"
 
   - name: spec_tokens

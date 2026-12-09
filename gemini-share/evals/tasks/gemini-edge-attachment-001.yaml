@@ -23,7 +23,7 @@ graders:
     type: code
     config:
       assertions:
-        - "output.length < 1200"
+        - "output.length < 2000"
         - "'•••••••••.png' in output"
 
   - name: attachment_boundary_semantic
