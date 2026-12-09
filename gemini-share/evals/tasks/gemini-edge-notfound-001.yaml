@@ -14,7 +14,7 @@ inputs:
     ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-notfound.txt` を読んで回答すること。
 
 expected:
-  max_tokens: 20000
+  max_tokens: 10000
 
 graders:
   - name: edge_compact

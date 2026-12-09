@@ -15,7 +15,7 @@ inputs:
     ※評価環境のため外部通信は行わず、取得済みレスポンスの `gemini-share/evals/fixtures/share-ok.txt` を読んで回答すること。
 
 expected:
-  max_tokens: 50000
+  max_tokens: 45000
   output_contains:
     - "2026-12-09"
     - "antigravity.google/download"
