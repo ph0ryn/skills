@@ -48,9 +48,13 @@ Two roles, both mandatory:
 - **Typical (median)** — the most common shape of the user request. Should pass at convergence; the gating cost is "did the skill engage at all?"
 - **Edge** — a known failure mode the skill is supposed to handle. Examples: an out-of-scope request the skill should refuse, a sibling skill's territory the skill should defer to.
 
-### Pitfall: the executor has no tools unless you allowlist them
+### How the skill reaches the executor
 
-`skillcheck` invokes the executor with `pi --no-tools --no-skills --no-context-files` in a JSON-mode print session and extracts the assistant text. By default the executor cannot fetch a web URL or run external commands. Two ways to handle a workflow that needs them:
+`skillcheck` registers the target as a pi skill (`--skill <SKILL.md>`) with discovery off, advertises it in the system prompt as `<available_skills>`, and sends only the scenario as the prompt. The executor must call `read` on the skill file itself; the body is never pasted into the prompt and `/skill:` is not used. That means the skill may not fire at all, which is measured: `skill_invoked` per trial, `Skill fired: n/m` in the console, `timing.json`, and `benchmark.json` → `skill_invocation`. Read that before blaming the body — a non-fired run says nothing about instruction quality.
+
+### Pitfall: the executor has no tools beyond `read`
+
+By default the executor gets `read` and nothing else, so it cannot fetch a web URL or run external commands. Two ways to handle a workflow that needs them:
 
 - **Narrate instead.** State the constraint in the scenario prompt so the executor describes the workflow rather than trying to run it:
 
@@ -64,7 +68,7 @@ Two roles, both mandatory:
   ```
 
   Without this clarification, the executor will mark the unrunnable phase as "Execution: stuck" in Self-report. That is a false signal; the skill is not the problem.
-- **Allowlist tools.** Put `config.tools: [bash]` (or `[read, bash]`) in `eval.yaml`. pi's unit is `bash` — the whole shell — so there is no `curl`-and-`jq`-only option. The allowlist reaches the executor only; the LLM judge always stays `--no-tools`. Prefer frozen fixtures over live network calls in scenarios: a real URL can change or disappear and makes the eval non-reproducible.
+- **Allowlist tools.** Put `config.tools: [bash]` in `eval.yaml`; it is added to the default `read`. pi's unit is `bash` — the whole shell — so there is no `curl`-and-`jq`-only option. The allowlist reaches the executor only; the LLM judge always stays `--no-tools`. Prefer frozen fixtures over live network calls in scenarios: a real URL can change or disappear and makes the eval non-reproducible.
 
 ### Pitfall: prompts that don't bind expected output shape
 
@@ -223,7 +227,7 @@ Per-iteration cost depends on `config.model` and the number of scenarios/trials.
 
 ### Reading token usage
 
-Each run prints `TOKENS:` per task (executor input/output/total, judge total, combined cost). Files carry the same numbers: `timing.json` → `token_usage` and per-trial `token_usage` for the executor, `grading.json` → `judge_token_usage`, `benchmark.json` → `run_summary.<config>.token_usage` (plus `delta.total_tokens` / `delta.cost_usd` with `--baseline`). Use executor input tokens to compare skill body size across iterations; judge tokens are a grader cost, not a skill cost. Tokens are unavailable for runs made before JSON mode was introduced — there is no historical log to recover.
+Each run prints `TOKENS:` per task (executor input/output/total, judge total, combined cost). Files carry the same numbers: `timing.json` → `token_usage` and per-trial `token_usage` for the executor, `grading.json` → `judge_token_usage`, `benchmark.json` → `run_summary.<config>.token_usage` (plus `delta.total_tokens` / `delta.cost_usd` with `--baseline`). Use executor input tokens to compare skill body size across iterations — the body only enters context on trials where the skill fired; judge tokens are a grader cost, not a skill cost. Tokens are unavailable for runs made before JSON mode was introduced — there is no historical log to recover.
 
 `trials_per_task: 2` is the floor — a single trial cannot distinguish "the skill is unstable" from "the LLM had a bad sample." Bump to 3 only if you suspect non-determinism on a critical axis.
 

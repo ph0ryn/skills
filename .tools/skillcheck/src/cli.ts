@@ -6,8 +6,10 @@
  * empirical-prompt-tuning iteration loop layered on top.
  *
  * - Reads skillcheck-shaped eval.yaml + tasks/*.yaml. Repo-root marker is `.skillcheck.yaml`.
- * - Executes via isolated pi print sessions, with the target skill body
- *   injected explicitly. Both executor and LLM judge use the same pi boundary.
+ * - Executes via isolated pi print sessions. The target skill is registered
+ *   with `--skill` and advertised, never pasted into the prompt; the executor
+ *   loads it with `read`, and whether it did is recorded per trial. Both
+ *   executor and LLM judge use the same pi boundary.
  * - Forces a structured Self-report (Phase trace + Unclear points + fill-ins
  *   + retries) at the tail of the executor output, then grades it.
  * - Supports four grader types: text (regex), code (JS expr with Python
@@ -18,7 +20,7 @@
  *   skillcheck iterate <eval.yaml> [--max N] [--task ID]
  */
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 const { parse: parseYaml, stringify: stringifyYaml } = Bun.YAML;
 
@@ -82,6 +84,7 @@ interface PiUsage {
 interface PiResult {
   text: string;
   usage: PiUsage;
+  skillInvoked: boolean;
 }
 
 function emptyUsage(): PiUsage {
@@ -150,6 +153,7 @@ interface TaskTrial {
   passRate: number;
   durationMs: number;
   usage: PiUsage;
+  skillInvoked: boolean;
 }
 
 interface TaskResult {
@@ -277,13 +281,45 @@ async function nextIterationNumber(resultsDir: string): Promise<number> {
   }
 }
 
+/** The skill under evaluation: the file registered with `--skill` plus the
+ * frontmatter fields used to advertise it to the executor. */
+interface SkillTarget {
+  name: string;
+  description: string;
+  mdPath: string;
+  dir: string;
+}
+
+/**
+ * pi only loads a skill whose frontmatter declares a non-empty description, and
+ * identifies it by the frontmatter name. Fail before any model call rather than
+ * registering something the model is never told about.
+ */
+async function resolveSkillTarget(skillMdPath: string): Promise<SkillTarget> {
+  const { meta } = parseFrontmatter(await readFile(skillMdPath, "utf8"));
+  if (!meta) throw new Error(`${skillMdPath} has no YAML frontmatter; pi cannot load it as a skill`);
+  const { name, description } = meta;
+  if (typeof name !== "string" || !name.trim()) {
+    throw new Error(`${skillMdPath} must declare a frontmatter name; pi identifies the skill by it`);
+  }
+  if (typeof description !== "string" || !description.trim()) {
+    throw new Error(`${skillMdPath} must declare a frontmatter description; pi does not load skills without one`);
+  }
+  return { name, description, mdPath: skillMdPath, dir: dirname(skillMdPath) };
+}
+
 // ---- Executor ------------------------------------------------------------
 
 interface PiJsonEvent {
   type?: string;
   message?: {
     role?: string;
-    content?: Array<{ type?: string; text?: string }>;
+    content?: Array<{
+      type?: string;
+      text?: string;
+      name?: string; // toolCall
+      arguments?: unknown; // toolCall
+    }>;
     usage?: {
       input?: number;
       output?: number;
@@ -294,6 +330,50 @@ interface PiJsonEvent {
       cost?: { total?: number };
     };
   };
+  toolName?: string; // tool_execution_start
+  args?: unknown; // tool_execution_start
+}
+
+/** The executor's baseline allowlist. The skill body is a file the model has to
+ * load itself, so `read` is always available; `config.tools` only adds to it. */
+const DEFAULT_EXECUTOR_TOOLS = ["read"];
+
+function executorTools(evalCfg: EvalConfig): string[] {
+  return [...new Set([...DEFAULT_EXECUTOR_TOOLS, ...(evalCfg.config?.tools ?? [])])];
+}
+
+function escapeXmlText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
+ * Mirrors the `<available_skills>` block pi renders into a normal session: the
+ * executor is told a skill exists, but pi does not add its instructions. A
+ * `--system-prompt` forces an opaque prompt, so skillcheck renders this section
+ * itself instead of letting pi append it.
+ */
+function skillPromptSection(skill: SkillTarget): string {
+  return [
+    "The following skill is registered in this session. Its instructions are not loaded yet.",
+    "Use the read tool to load it when the task matches its description, before answering.",
+    "",
+    "<available_skills>",
+    "  <skill>",
+    `    <name>${escapeXmlText(skill.name)}</name>`,
+    `    <description>${escapeXmlText(skill.description)}</description>`,
+    `    <location>${escapeXmlText(skill.mdPath)}</location>`,
+    "  </skill>",
+    "</available_skills>",
+    "",
+    `Resolve relative paths inside the skill against ${skill.dir}. Use absolute paths in tool calls.`,
+  ].join("\n");
+}
+
+/** A tool call whose arguments name the skill file means the executor loaded it. */
+function toolCallTouchesSkill(toolName: string, args: unknown, skillPaths: readonly string[]): boolean {
+  if (!toolName) return false;
+  const serialized = typeof args === "string" ? args : JSON.stringify(args ?? "");
+  return skillPaths.some((path) => serialized.includes(path));
 }
 
 async function executePi(
@@ -301,6 +381,7 @@ async function executePi(
   model: string,
   timeoutSec: number,
   tools: readonly string[] = [],
+  skill?: SkillTarget,
 ): Promise<PiResult> {
   if (typeof model !== "string" || !/^[^\s/]+\/\S+$/.test(model)) {
     throw new Error("config.model must be an explicit pi provider/model ID; see pi --list-models");
@@ -311,14 +392,21 @@ async function executePi(
   // executor may receive tools; the LLM judge always goes through the same
   // boundary with the default empty allowlist.
   const toolFlags = tools.length > 0 ? ["--tools", tools.join(",")] : ["--no-tools"];
-  const systemPrompt = tools.length > 0
-    ? "You are an executor with a small allowlisted tool set. Follow the instructions in the user message exactly. Use the provided tools only where the instructions require them. Do not introduce yourself or append meta commentary."
+  const basePrompt = tools.length > 0
+    ? "You are an executor with a small allowlisted tool set. Follow the instructions in the user message exactly. Use the provided tools only where the task requires them. Do not introduce yourself or append meta commentary."
     : "You are a blank-slate executor. Follow the instructions in the user message exactly. Do not introduce yourself, do not append meta commentary, do not invoke external tools.";
+  const systemPrompt = skill ? `${basePrompt}\n\n${skillPromptSection(skill)}` : basePrompt;
+  // `--no-skills` disables discovery, so the verification session sees only the
+  // evaluated skill even when the operator has others installed.
+  const skillFlags = skill ? ["--skill", skill.mdPath] : [];
+  // The model may load SKILL.md through an absolute path or one relative to the
+  // process cwd; look for either as evidence that the skill actually fired.
+  const skillPaths = skill ? [skill.mdPath, relative(process.cwd(), skill.mdPath)] : [];
   // JSON mode is required for usage: text mode discards token/cost data.
   const child = Bun.spawn([
     "pi", "--print", "--mode", "json", "--model", model,
     "--no-session", ...toolFlags, "--no-mcp", "--no-extensions",
-    "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-approve",
+    "--no-skills", ...skillFlags, "--no-prompt-templates", "--no-context-files", "--no-approve",
     "--system-prompt", systemPrompt,
   ], {
     stdin: new TextEncoder().encode(prompt),
@@ -340,6 +428,7 @@ async function executePi(
     }
     const usage = emptyUsage();
     let text = "";
+    let skillInvoked = false;
     let sawAssistant = false;
     for (const line of stdout.split("\n")) {
       if (!line.trim()) continue;
@@ -349,10 +438,16 @@ async function executePi(
       } catch {
         throw new Error(`pi emitted non-JSON line: ${line.slice(0, 120)}`);
       }
+      if (ev.type === "tool_execution_start" && toolCallTouchesSkill(ev.toolName ?? "", ev.args, skillPaths)) {
+        skillInvoked = true;
+      }
       if (ev.type !== "message_end" || ev.message?.role !== "assistant") continue;
       sawAssistant = true;
       for (const block of ev.message.content ?? []) {
         if (block?.type === "text" && typeof block.text === "string") text += block.text;
+        if (block?.type === "toolCall" && toolCallTouchesSkill(block.name ?? "", block.arguments, skillPaths)) {
+          skillInvoked = true;
+        }
       }
       const u = ev.message.usage ?? {};
       usage.input += u.input ?? 0;
@@ -364,7 +459,7 @@ async function executePi(
       usage.cost += u.cost?.total ?? 0;
     }
     if (!sawAssistant) throw new Error("pi JSON stream had no assistant message");
-    return { text, usage };
+    return { text, usage, skillInvoked };
   } finally {
     clearTimeout(timer);
   }
@@ -653,7 +748,7 @@ async function runOneTrial(
   repoRoot: string,
   evalCfg: EvalConfig,
   task: Task,
-  skillBody: string,
+  skill: SkillTarget,
   model: string,
   timeout: number,
   requireSelfReport: boolean,
@@ -661,38 +756,18 @@ async function runOneTrial(
   withSkill = true,
 ): Promise<TaskTrial> {
   const start = performance.now();
-  const prompt = withSkill
-    ? [
-      `以下の skill 本文を blank-slate executor として読み、続く scenario を実行して deliverable を返せ。`,
-      ``,
-      `# 対象 skill: ${evalCfg.skill}`,
-      ``,
-      skillBody,
-      ``,
-      `---`,
-      ``,
-      `# scenario`,
-      ``,
-      task.inputs.prompt,
-      ``,
-      `# 指示`,
-      `- 上の skill の指示通りに scenario を実行する`,
-      `- まず deliverable を返答する (前置き・自己紹介・冗長な確認は不要)`,
-      `- 内部で skill を読んだ前提で書く`,
-      requireSelfReport ? SELF_REPORT_REQUEST : "",
-    ].join("\n")
-    : [
-      // baseline: scenario only, no skill injection. Lets us measure the
-      // delta the skill body actually buys.
-      `# scenario`,
-      ``,
-      task.inputs.prompt,
-      ``,
-      `# 指示`,
-      `- scenario を blank-slate のまま実行する (補助 skill を読まない前提)`,
-      `- まず deliverable を返答する (前置き・自己紹介・冗長な確認は不要)`,
-      requireSelfReport ? SELF_REPORT_REQUEST : "",
-    ].join("\n");
+  // The prompt carries only the scenario. With a skill, registration and the
+  // `<available_skills>` section tell the executor it exists; whether it reads
+  // the file is the executor's call, and `skillInvoked` records the answer.
+  const prompt = [
+    `# scenario`,
+    ``,
+    task.inputs.prompt,
+    ``,
+    `# 指示`,
+    `- まず deliverable を返答する (前置き・自己紹介・冗長な確認は不要)`,
+    requireSelfReport ? SELF_REPORT_REQUEST : "",
+  ].join("\n");
 
   const cfgLabel = withSkill ? "" : " [baseline]";
   const trialLabel = totalTrials > 1 ? ` trial ${trialNum}/${totalTrials}` : "";
@@ -701,10 +776,12 @@ async function runOneTrial(
   );
   let output = "";
   let usage = emptyUsage();
+  let skillInvoked = false;
   try {
-    const result = await executePi(prompt, model, timeout, evalCfg.config?.tools ?? []);
+    const result = await executePi(prompt, model, timeout, executorTools(evalCfg), withSkill ? skill : undefined);
     output = result.text;
     usage = result.usage;
+    skillInvoked = result.skillInvoked;
   } catch (e) {
     const message = `[runner-error] ${(e as Error).message}`;
     return {
@@ -712,6 +789,7 @@ async function runOneTrial(
       graders: [{ name: "_runner", pass: false, score: 0, error: true, message, durationMs: Math.round(performance.now() - start) }],
       durationMs: Math.round(performance.now() - start),
       usage,
+      skillInvoked: false,
     };
   }
 
@@ -747,6 +825,7 @@ async function runOneTrial(
     passRate,
     durationMs: Math.round(performance.now() - start),
     usage,
+    skillInvoked,
   };
 }
 
@@ -754,7 +833,7 @@ async function runTask(
   repoRoot: string,
   evalCfg: EvalConfig,
   task: Task,
-  skillBody: string,
+  skill: SkillTarget,
   withSkill = true,
 ): Promise<TaskResult> {
   const model = evalCfg.config!.model!;
@@ -769,7 +848,7 @@ async function runTask(
       repoRoot,
       evalCfg,
       task,
-      skillBody,
+      skill,
       model,
       timeout,
       requireSelfReport,
@@ -811,11 +890,19 @@ async function loadTasks(
   return tasks;
 }
 
-function printTaskResult(idx: number, total: number, r: TaskResult) {
+function printTaskResult(
+  idx: number,
+  total: number,
+  r: TaskResult,
+  config: "with_skill" | "without_skill" = "with_skill",
+) {
   console.log(`[${idx}/${total}] ${r.taskName}`);
   const multi = r.trials.length > 1;
   for (const trial of r.trials) {
     if (multi) console.log(`  -- trial ${trial.trial}/${r.trials.length} --`);
+    if (config === "with_skill") {
+      console.log(`    skill: ${trial.skillInvoked ? "fired" : "NOT fired (executor never loaded SKILL.md)"}`);
+    }
     for (const g of trial.graders) {
       const mark = g.pass ? "✓" : "✗";
       console.log(`    ${mark} ${g.name} score=${g.score.toFixed(2)} ${g.message ?? ""}`);
@@ -889,8 +976,10 @@ async function persistTaskOutputs(
         trials: result.trials.map((t) => ({
           trial: t.trial,
           duration_ms: t.durationMs,
+          skill_invoked: t.skillInvoked,
           token_usage: usageJson(t.usage),
         })),
+        skill_invoked: countSkillInvoked(result.trials),
       },
       null,
       2,
@@ -950,6 +1039,16 @@ function stats(rs: TaskResult[]) {
   };
 }
 
+/** How many executor trials actually loaded the skill file. */
+function countSkillInvoked(trials: TaskTrial[]): { trials: number; invoked: number; rate: number } {
+  const invoked = trials.filter((t) => t.skillInvoked).length;
+  return {
+    trials: trials.length,
+    invoked,
+    rate: trials.length === 0 ? 0 : Number((invoked / trials.length).toFixed(3)),
+  };
+}
+
 async function writeBenchmark(
   iterDir: string,
   withSkill: TaskResult[],
@@ -957,6 +1056,7 @@ async function writeBenchmark(
 ): Promise<string> {
   const ws = stats(withSkill);
   const benchmark: Record<string, unknown> = {
+    skill_invocation: countSkillInvoked(withSkill.flatMap((r) => r.trials)),
     run_summary: { with_skill: ws },
   };
   if (baseline) {
@@ -1027,12 +1127,12 @@ async function runEval(
     layout.skillDir = join(dirname(layout.skillDir), skillOverride);
     layout.skillMdPath = join(layout.skillDir, "SKILL.md");
   }
-  const skillBody = await readFile(layout.skillMdPath, "utf8");
+  const skill = await resolveSkillTarget(layout.skillMdPath);
 
   console.log(`Eval: ${evalCfg.name}`);
   console.log(`Skill: ${evalCfg.skill}`);
   console.log(`Layout: ${layout.layout}`);
-  console.log(`Skill body: ${layout.skillMdPath}`);
+  console.log(`Skill file: ${skill.mdPath} (name: ${skill.name})`);
   if (iterTag) console.log(`Iteration tag: ${iterTag}`);
   if (withBaseline) console.log(`Baseline: enabled (with_skill vs without_skill)`);
   console.log("");
@@ -1065,24 +1165,24 @@ async function runEval(
         const slot = nextIdx++;
         if (slot >= numbered.length) return;
         const { idx, task } = numbered[slot];
-        const r = await runTask(layout.workspaceRoot, evalCfg, task, skillBody, true);
+        const r = await runTask(layout.workspaceRoot, evalCfg, task, skill, true);
         results[idx] = r;
-        printTaskResult(idx + 1, tasks.length, r);
+        printTaskResult(idx + 1, tasks.length, r, "with_skill");
         await persistTaskOutputs(iterDir, task, r, "with_skill");
       }
     }
     await Promise.all(Array.from({ length: Math.min(workers, tasks.length) }, () => worker()));
   } else {
     for (const task of tasks) {
-      const r = await runTask(layout.workspaceRoot, evalCfg, task, skillBody, true);
+      const r = await runTask(layout.workspaceRoot, evalCfg, task, skill, true);
       results.push(r);
-      printTaskResult(results.length, tasks.length, r);
+      printTaskResult(results.length, tasks.length, r, "with_skill");
       await persistTaskOutputs(iterDir, task, r, "with_skill");
 
       if (withBaseline) {
-        const rb = await runTask(layout.workspaceRoot, evalCfg, task, skillBody, false);
+        const rb = await runTask(layout.workspaceRoot, evalCfg, task, skill, false);
         baselineResults.push(rb);
-        printTaskResult(results.length, tasks.length, rb);
+        printTaskResult(results.length, tasks.length, rb, "without_skill");
         await persistTaskOutputs(iterDir, task, rb, "without_skill");
       }
     }
@@ -1093,6 +1193,8 @@ async function runEval(
   console.log(
     `Overall pass rate (with skill): ${(overall * 100).toFixed(1)}% (${results.length} task(s))`,
   );
+  const fired = countSkillInvoked(results.flatMap((r) => r.trials));
+  console.log(`Skill fired:                    ${fired.invoked}/${fired.trials} trial(s)`);
   if (withBaseline && baselineResults.length) {
     const overallBase = baselineResults.reduce((a, r) => a + r.passRate, 0) /
       baselineResults.length;

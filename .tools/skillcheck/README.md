@@ -24,6 +24,8 @@ pnpm skillcheck variant eval.yaml --base agents-md-should-be --candidate candida
 
 評価対象の実行も LLM 採点も隔離した pi の print セッションで行います。pi は JSON モードで起動し、応答テキストと token/cost（`usage`）を取得して、コンソールと `.results/<skill>/iteration-N/` の `timing.json` / `grading.json` / `benchmark.json` に記録します。実行・タイムアウト・採点・JSON 解析の失敗は非ゼロ終了です。
 
+評価対象の skill は `--skill <SKILL.md>` で登録した 1 つだけで、system prompt の `<available_skills>` に広告されます。本文はプロンプトに入れず、executor が `read` で読むかどうかに委ねます。読んだかどうかは試行ごとの `skill_invoked`、コンソールの `Skill fired:`、`timing.json`、`benchmark.json` の `skill_invocation` で確認できます。未発火でも実行は失敗しません。executor のツールは既定で `read` だけで、追加は `config.tools` で許可します。
+
 ## 評価データ
 
 スキルディレクトリで `bun ../.tools/skillcheck/src/cli.ts init` を実行すると、`evals/eval.yaml` と typical・edge のシナリオを生成します。モデル・シナリオ・採点基準のプレースホルダーは必ず編集してください。

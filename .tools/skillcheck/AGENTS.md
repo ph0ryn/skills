@@ -2,7 +2,7 @@
 
 ## 目的と範囲
 
-Agent Skill を評価するローカル CLI だ。`<skill>/SKILL.md` を executor への指示として注入し、隔離した pi の print セッションから得たテキスト応答を grader で採点し、`.results/<skill>/iteration-N/` に残す。反復ループ（iterate）とスキルの静的監査（audit）も同じ CLI が担う。
+Agent Skill を評価するローカル CLI だ。`<skill>/SKILL.md` を pi の skill として executor に読み込ませ、隔離した pi の print セッションから得たテキスト応答を grader で採点し、`.results/<skill>/iteration-N/` に残す。反復ループ（iterate）とスキルの静的監査（audit）も同じ CLI が担う。
 
 扱わないのは、評価対象のスキル本文やシナリオの内容そのもの、そして LLM による「A と B のどちらがよいか」の直接判定だ。compare と variant が客観軸だけで比較するのは、位置バイアスと自己選好バイアスで小規模な n の判定が揺れるためだ。
 
@@ -15,7 +15,7 @@ Agent Skill を評価するローカル CLI だ。`<skill>/SKILL.md` を executo
 ## 責務の境界
 
 - src/cli.ts が CLI の全体実装、src/cli.test.ts が bun test の検証。1 ファイルに集まっているのは現状であって、分割してはいけないという制約ではない。
-- executor も LLM judge も executePi を通す。pi を `--no-tools --no-skills --no-context-files` などで隔離し、テキスト応答だけを扱う。ここを分けると評価の再現性が失われる。
+- executor も LLM judge も executePi を通す。pi を `--no-skills --no-mcp --no-extensions --no-context-files` などで隔離し、テキスト応答だけを扱う。評価対象の skill は `--skill <SKILL.md>` で登録し、検証環境にはその 1 つだけを載せる。executor には既定で `read` を渡すだけで、本文は自前で連結しない。ここを分けると評価の再現性が失われる。
 - skillcheck はスキル側に評価ロジックを持ち込まない。読むのは SKILL.md と evals/ の YAML、書くのは evals/ の生成物（init のテンプレート、iterate の ledger.yaml）と実行結果の .results/ までだ。
 - code grader は eval.yaml 内の JavaScript を Bun で実行する。信用できない YAML を評価に渡さない。
 
@@ -23,6 +23,8 @@ Agent Skill を評価するローカル CLI だ。`<skill>/SKILL.md` を executo
 
 - 設定は明示値を要求する。model は `provider/model-id` 形式で pi --list-models の結果を使い、不正な値を既定値に逃がさない。
 - pi の実行・タイムアウト・judge の失敗は非ゼロ終了にする。失敗を pass や CONVERGED に数えると反復ループが壊れる。
+- SKILL.md の frontmatter に name と description が無ければモデルを呼ぶ前に失敗させる。pi は description の無い skill を読み込まないため、黙って skill なしの評価になるのを避ける。
+- executor が実際に SKILL.md を読んだかを応答ストリームの tool 呼び出しから判定し、`skill_invoked` として試行ごとに残す。発火しなくても実行は続ける（未発火そのものが評価結果である）が、skill ありの結果として黙って扱わない。
 - Self-report は executor 出力の末尾に構造化ブロックとして強制し、抽出して grader に渡す。省略するのは task が require_self_report を明示的に false にしたときだけ。
 - レイアウトは skill-local（`<skill>/evals/eval.yaml`）を優先し、monorepo-legacy は後方互換のため残す。
 - ランタイムは Bun だ。Bun.YAML / Bun.spawn / Bun.Glob / import.meta.main を使い、依存は pnpm の lockfile で固定する。

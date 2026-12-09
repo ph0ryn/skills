@@ -48,8 +48,12 @@ if (process.env.FAKE_PI_MODE === "fail") { console.error("PI_FAILURE"); process.
 if (process.env.FAKE_PI_MODE === "hang") { setInterval(() => {}, 1000); await new Promise(() => {}); }
 if (process.env.FAKE_PI_MODE === "bad-json") { console.log("NOT_JSON"); process.exit(0); }
 const judge = prompt.includes("## evaluated output");
-if (!judge && process.env.FAKE_PI_MODE === "baseline-fail" && !prompt.includes("UNIQUE_SKILL")) { console.error("BASELINE_FAILURE"); process.exit(9); }
+if (!judge && process.env.FAKE_PI_MODE === "baseline-fail" && !args.includes("--skill")) { console.error("BASELINE_FAILURE"); process.exit(9); }
 if (judge && process.env.FAKE_PI_MODE === "judge-fail") { console.error("JUDGE_FAILURE"); process.exit(8); }
+const skillPath = args.includes("--skill") ? args[args.indexOf("--skill") + 1] : "";
+if (skillPath && process.env.FAKE_PI_MODE !== "no-skill-read") {
+  console.log(JSON.stringify({ type: "tool_execution_start", toolCallId: "call_1", toolName: "read", args: { path: skillPath } }));
+}
 const text = judge ? ${JSON.stringify(judgeOutput)} : ${JSON.stringify(output)};
 const usage = judge ? ${JSON.stringify(judgeUsage)} : ${JSON.stringify(execUsage)};
 const message = { role: "assistant", content: [{ type: "text", text }], usage, stopReason: "stop" };
@@ -81,7 +85,7 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   const calls = (await readFile(f.callsPath, "utf8")).trim().split("\n").map(line => JSON.parse(line));
   expect(calls).toHaveLength(8);
   for (const call of calls) {
-    for (const flag of ["--print", "--mode", "json", "--no-session", "--no-tools", "--no-mcp", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files", "--system-prompt"]) {
+    for (const flag of ["--print", "--mode", "json", "--no-session", "--no-mcp", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files", "--system-prompt"]) {
       expect(call.args).toContain(flag);
     }
     expect(call.args).not.toContain("--output-format");
@@ -89,10 +93,26 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
     expect(call.args[call.args.indexOf("--model") + 1]).toBe(call.prompt.includes("## evaluated output") ? "test/judge" : "test/pi");
   }
   const executions = calls.filter(call => !call.prompt.includes("## evaluated output"));
-  expect(executions.filter(call => call.prompt.includes("UNIQUE_SKILL"))).toHaveLength(2);
+  // The skill is registered as a pi skill and advertised in the system prompt.
+  // The executor decides whether to read it; the body never enters the user prompt.
+  const skilled = executions.filter(call => call.args.includes("--skill"));
+  expect(skilled).toHaveLength(2);
+  for (const call of skilled) {
+    expect(call.args[call.args.indexOf("--skill") + 1]).toBe(join(f.skill, "SKILL.md"));
+    expect(call.args[call.args.indexOf("--tools") + 1]).toBe("read");
+    expect(call.args[call.args.indexOf("--system-prompt") + 1]).toContain("<available_skills>");
+    expect(call.args[call.args.indexOf("--system-prompt") + 1]).toContain("<location>" + join(f.skill, "SKILL.md") + "</location>");
+    expect(call.prompt).not.toContain("/skill:");
+    expect(call.prompt).not.toContain("UNIQUE_SKILL");
+  }
+  const baselines = executions.filter(call => !call.args.includes("--skill"));
+  expect(baselines).toHaveLength(2);
+  expect(baselines.every(call => !call.prompt.includes("/skill:"))).toBe(true);
+  expect(baselines.every(call => !call.args[call.args.indexOf("--system-prompt") + 1].includes("<available_skills>"))).toBe(true);
   expect(executions.every(call => call.prompt.includes("SCENARIO_INPUT"))).toBe(true);
   const judgments = calls.filter(call => call.prompt.includes("## evaluated output"));
   for (const call of judgments) {
+    expect(call.args).not.toContain("--skill");
     expect(call.prompt).toContain("SCENARIO_INPUT");
     expect(call.prompt).not.toContain("UNIQUE_SKILL");
   }
@@ -103,18 +123,37 @@ test("Bun CLI uses isolated pi for execution and judging, preserves trials and b
   expect(benchmark.run_summary.with_skill.token_usage.total_tokens).toBe(300);
   expect(benchmark.run_summary.with_skill.token_usage.input).toBe(200);
   expect(benchmark.run_summary.with_skill.token_usage.output).toBe(100);
+  expect(benchmark.skill_invocation).toEqual({ trials: 2, invoked: 2, rate: 1 });
   expect(result.stdout).toContain("TOKENS: executor total=300");
+  expect(result.stdout).toMatch(/Skill fired:\s+2\/2 trial\(s\)/);
   for (const config of ["with_skill", "without_skill"]) {
     expect(await readdir(join(iteration, "scenario", config))).toEqual(expect.arrayContaining(["output-trial-1.txt", "output-trial-2.txt", "timing.json", "grading.json"]));
     const timing = JSON.parse(await readFile(join(iteration, "scenario", config, "timing.json"), "utf8"));
     expect(timing.token_usage.total_tokens).toBe(300);
     expect(timing.trials[0].token_usage.total_tokens).toBe(150);
+    expect(timing.skill_invoked).toEqual(
+      config === "with_skill" ? { trials: 2, invoked: 2, rate: 1 } : { trials: 2, invoked: 0, rate: 0 },
+    );
     const grading = JSON.parse(await readFile(join(iteration, "scenario", config, "grading.json"), "utf8"));
     expect(grading.judge_token_usage.total_tokens).toBe(60);
   }
   const noMatch = await f.run([f.evalPath, "--task", "missing"]);
   expect(noMatch.code).toBe(2);
 }, 15000);
+
+test("trials record when the executor never loads the skill", async () => {
+  const f = await fixture({ mode: "no-skill-read" });
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stderr + result.stdout).toBe(0);
+  expect(result.stdout).toContain("NOT fired");
+  expect(result.stdout).toMatch(/Skill fired:\s+0\/2 trial\(s\)/);
+  const iteration = join(f.root, ".results", "demo", "iteration-1");
+  const timing = JSON.parse(await readFile(join(iteration, "scenario", "with_skill", "timing.json"), "utf8"));
+  expect(timing.skill_invoked).toEqual({ trials: 2, invoked: 0, rate: 0 });
+  expect(timing.trials.every((trial: { skill_invoked: boolean }) => trial.skill_invoked === false)).toBe(true);
+  const benchmark = JSON.parse(await readFile(join(iteration, "benchmark.json"), "utf8"));
+  expect(benchmark.skill_invocation.rate).toBe(0);
+});
 
 test("config.tools reaches the executor only; the judge and system prompt stay tool-free", async () => {
   const f = await fixture({ tools: ["read", "bash"] });
@@ -143,6 +182,15 @@ test("invalid config.tools is rejected before pi runs", async () => {
   const result = await f.run([f.evalPath]);
   expect(result.code, result.stdout + result.stderr).not.toBe(0);
   expect(result.stderr + result.stdout).toContain("config.tools must be an array");
+});
+
+test("a skill pi would not load fails before any model call", async () => {
+  const f = await fixture();
+  await writeFile(join(f.skill, "SKILL.md"), "---\nname: demo\n---\nUNIQUE_SKILL\n");
+  const result = await f.run([f.evalPath]);
+  expect(result.code, result.stdout + result.stderr).not.toBe(0);
+  expect(result.stderr + result.stdout).toContain("frontmatter description");
+  expect(await Bun.file(f.callsPath).exists()).toBe(false);
 });
 
 test("pi failures cannot pass an eval without explicit graders", async () => {
