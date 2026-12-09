@@ -1,0 +1,42 @@
+# Edge scenario: the last turn's user message carries an image attachment that
+# must not be textified; only its filename and MIME type are reportable.
+# NOTE: the fixture is a sanitized mock. The image attachment metadata is
+# synthesized into the last turn so this path stays covered.
+id: gemini-edge-attachment-001
+name: gemini-share attachment detection
+description: |
+  最終 turn の user メッセージが画像添付を含むことを判定し、添付のファイル名と
+  MIME 型だけを出力できるかを測る。添付を本文として扱わない規律を確認する。
+tags:
+  - edge
+
+inputs:
+  prompt: |
+    Gemini 共有リンクの取得済み batchexecute RPC レスポンス（`gemini-share/evals/fixtures/share-ok.txt`）を読み取り、
+    最後の turn（連番 5 番目の表示メッセージ）について添付ファイルの有無を調べ、次の 1 点だけを簡潔に出力せよ。
+
+    1. 添付がある場合: ファイル名と MIME 型。添付がない場合: その旨 1 行。
+
+    添付のバイナリ・base64・URL、他のメッセージ、前置きは出さないこと。
+
+expected:
+  output_contains:
+    - "image/jpeg"
+
+graders:
+  - name: attachment_compact
+    type: code
+    config:
+      assertions:
+        - "output.length < 600"
+        - "'•••••••••.png' in output"
+
+  - name: attachment_semantic
+    type: llm
+    config:
+      rubric: |
+        添付判定の正確さを判定する。次の 3 点をすべて満たす場合 PASS。
+
+        1. 連番 5 番目の表示メッセージ（最後の turn の user）に画像添付があることを判定している。
+        2. ファイル名（`•••••••••.png`、マスク表示）と MIME 型 `image/jpeg` を報告している。
+        3. 添付を本文として引用したり、他のメッセージや解説を出していない（末尾の Self-report は評価対象外）。

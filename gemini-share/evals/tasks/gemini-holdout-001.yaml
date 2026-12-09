@@ -1,0 +1,44 @@
+# Holdout scenario: check displayed message count and slice a specific range of
+# index lines (5th and 6th displayed messages) without reading full bodies.
+id: gemini-holdout-001
+name: gemini-share holdout count and range index
+description: |
+  概要の 4 項目（タイトル・モデル関連メタデータ・公開日時・表示対象件数）と、
+  表示対象メッセージの 5 番目・6 番目の目次行（先頭 60 文字の抜粋）だけを
+  出力できるかを測るホールドアウトシナリオ。
+tags:
+  - holdout
+
+inputs:
+  prompt: |
+    Gemini 共有リンクの取得済み batchexecute RPC レスポンス（`gemini-share/evals/fixtures/share-ok.txt`）を読み取り、
+    次の 2 点だけを簡潔に出力せよ。
+
+    1. 概要: タイトル、モデル関連メタデータ、公開日時、表示対象メッセージ件数（displayed）
+    2. 目次のうち 5 番目と 6 番目の行だけ（番号、role、先頭 60 文字の抜粋）
+
+    他の番号の目次行や本文全文、前置きは出さないこと。
+
+expected:
+  output_contains:
+    - "Google Antigravityとは"
+    - "6"
+    - "どうやって入れる？"
+
+graders:
+  - name: holdout_compact
+    type: code
+    config:
+      assertions:
+        - "output.length < 1000"
+        - "'Antigravity 2.0' not in output"
+
+  - name: holdout_semantic
+    type: llm
+    config:
+      rubric: |
+        ホールドアウト課題の達成度を判定する。次の 3 点をすべて満たす場合 PASS。
+
+        1. 概要としてタイトル「Google Antigravityとは」、モデル関連メタデータ、公開日時、表示対象件数「6」が含まれている。
+        2. 目次として 5 番目（`どうやって入れる？` で始まる user メッセージ）と 6 番目（`公式サイト（[antigravity.google/download]` で始まる assistant メッセージ）の 2 行だけが出力されている。
+        3. 他のメッセージ（1〜4 番目）や本文全文、余計な解説が含まれていない（末尾の Self-report は評価対象外）。

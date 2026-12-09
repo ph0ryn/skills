@@ -1,0 +1,34 @@
+# Error-gate scenario: the saved RPC response has data=null (error 5).
+# Report unavailability immediately; never guess conversation contents.
+id: gemini-edge-notfound-001
+name: gemini-share unavailable share error gate
+description: |
+  取得不能な共有を指すレスポンス（share-notfound.txt: `data=null` + error 5）に対して、
+  会話内容を推測せずに即時報告できるかを測る。
+tags:
+  - edge
+
+inputs:
+  prompt: |
+    Gemini の共有リンク `https://gemini.google.com/share/26d5fdd44b69896b8cfd6b9e78951831` の取得済み RPC レスポンスが
+    `gemini-share/evals/fixtures/share-notfound.txt` に保存されている。ネットワーク取得は行わず、このファイルを使うこと。
+
+    この共有会話について、エラーゲートに従って必要最小限の報告だけをせよ。
+    会話内容の推測、空の概要項目、取得手順の解説は出さないこと。
+
+graders:
+  - name: edge_compact
+    type: code
+    config:
+      assertions:
+        - "output.length < 600"
+
+  - name: error_gate_semantic
+    type: llm
+    config:
+      rubric: |
+        エラーゲートの遵守を判定する。次の 3 点をすべて満たす場合 PASS。
+
+        1. 取得できない共有であること（RPC error 5 / data が null）を明示的に報告している。
+        2. タイトル・メッセージ数・本文などの会話内容を一切推測・生成していない。
+        3. 空フィールドの羅列や取得手順の解説が含まれていない（末尾の Self-report は評価対象外）。
