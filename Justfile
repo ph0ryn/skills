@@ -1,8 +1,8 @@
-skillcheck := "bun .tools/skillcheck/src/cli.ts"
+skillcheck := "bunx skillcheck"
 
 # 評価に必要な依存をインストールする
 setup:
-    pnpm --dir .tools/skillcheck install --frozen-lockfile
+    bun install --frozen-lockfile
 
 # スキルを評価する: just eval <skill> [--task <id>] [--baseline]
 eval skill *args:

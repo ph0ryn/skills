@@ -1,13 +1,14 @@
 ---
 name: skillcheck-eval
-description: 'Use when iterating on a skill''s prompt with the skillcheck CLI (./.tools/skillcheck/) — authoring scenarios, choosing graders, interpreting unclear-points, advancing a ledger, and judging convergence. Encodes the four-stage iteration pattern observed in real iter loops (structural fix → grader breadth → surface-form coverage → residual unclear) and the scenario-design pitfalls (blank-slate executor''s network limit, prompt expectation explicitness, regex coverage of Japanese/English surface forms). Meta-skill: do NOT auto-invoke for routine skill edits; fires only when the user explicitly runs skillcheck or asks for a skill-quality eval.'
+description: 'Use when iterating on a skill''s prompt with the skillcheck CLI (bunx skillcheck) — authoring scenarios, choosing graders, interpreting unclear-points, advancing a ledger, and judging convergence. Encodes the four-stage iteration pattern observed in real iter loops (structural fix → grader breadth → surface-form coverage → residual unclear) and the scenario-design pitfalls (blank-slate executor''s network limit, prompt expectation explicitness, regex coverage of Japanese/English surface forms). Meta-skill: do NOT auto-invoke for routine skill edits; fires only when the user explicitly runs skillcheck or asks for a skill-quality eval.'
 ---
 
 # skillcheck-eval
 
 Empirical evaluation loop for skill prompts, codified from real iter runs.
 This skill is the operating manual for `skillcheck`; the CLI itself lives in
-`.tools/skillcheck/` (see its README for argument-level reference).
+the separate [ph0ryn/skillcheck](https://github.com/ph0ryn/skillcheck) repository
+(installed here as a pinned git-tag dependency; see its README for argument-level reference).
 
 `skillcheck` extends [microsoft/waza](https://github.com/microsoft/waza) with
 `empirical-prompt-tuning` semantics on top: forced Self-report, ledger
@@ -198,23 +199,23 @@ Bare minimum:
 
 ```bash
 # Scaffold the eval skeleton (run inside the skill's own dir).
-bun ../.tools/skillcheck/src/cli.ts init [--skill <name>] [--force]
+bunx skillcheck init [--skill <name>] [--force]
 
 # Single eval pass.
-bun .tools/skillcheck/src/cli.ts <skill>/evals/eval.yaml
+bunx skillcheck <skill>/evals/eval.yaml
 
 # Single task.
-bun .tools/skillcheck/src/cli.ts <skill>/evals/eval.yaml --task <task-id>
+bunx skillcheck <skill>/evals/eval.yaml --task <task-id>
 
 # Single eval with baseline (with_skill vs without_skill, reports Delta).
-bun .tools/skillcheck/src/cli.ts <skill>/evals/eval.yaml --baseline
+bunx skillcheck <skill>/evals/eval.yaml --baseline
 
 # Iteration loop (auto re-runs while pass rate improves; writes ledger.yaml).
-bun .tools/skillcheck/src/cli.ts iterate <skill>/evals/eval.yaml --max 4
+bunx skillcheck iterate <skill>/evals/eval.yaml --max 4
 
 # Audit a skill directory (frontmatter, body length, When-NOT-to-use,
 # suspicious scripts, LICENSE).
-bun .tools/skillcheck/src/cli.ts audit <skill>/ [--json]
+bunx skillcheck audit <skill>/ [--json]
 ```
 
 The methodology lives in the `empirical-prompt-tuning` skill; the CLI itself reads only `SKILL.md` and the `evals/` YAML.
@@ -275,5 +276,5 @@ A real flow often uses both: `empirical` for the in-session Iter 0 + first dispa
 - `empirical-prompt-tuning` — methodology this skill operationalizes; see scope table above for responsibility split
 - `superpowers:writing-skills` — TDD framing for skills; pairs with this skill (write skill → eval → iterate)
 - `skill-finder` — uses skillcheck-eval as the adoption gate for cross-source candidates
-- `.tools/skillcheck/README.md` — CLI argument reference
-- `.tools/skillcheck/docs/spec.md` — CLI contract
+- [ph0ryn/skillcheck README](https://github.com/ph0ryn/skillcheck#readme) — CLI argument reference
+- [ph0ryn/skillcheck spec](https://github.com/ph0ryn/skillcheck/blob/main/docs/spec.md) — CLI contract

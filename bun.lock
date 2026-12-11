@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "@ph0ryn/skills",
+      "devDependencies": {
+        "@ph0ryn/skillcheck": "github:ph0ryn/skillcheck#v0.1.0",
+      },
+    },
+  },
+  "packages": {
+    "@ph0ryn/skillcheck": ["@ph0ryn/skillcheck@github:ph0ryn/skillcheck#e24c3fd", { "bin": { "skillcheck": "src/cli.ts" } }, "ph0ryn-skillcheck-e24c3fd", "sha512-ijtaJhV09Qr24y2Wgq8x38+Aw1DvkBotSYmQ1MFsNZBsHu4+X7tasjGAr92LbijImMKik3etJlLG9XlIqDuAEA=="],
+  }
+}

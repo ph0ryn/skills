@@ -4,7 +4,7 @@
 
 自作の Agent Skill と、その評価シナリオを管理するリポジトリ。
 スキルの内容は `<skill>/SKILL.md`、期待する振る舞いと評価の設定は `<skill>/evals/` が持つ。
-この入口では、それらを変更するときの初期判断に必要な前提だけを扱う。評価の実行には `.tools/skillcheck/` を使える。
+この入口では、それらを変更するときの初期判断に必要な前提だけを扱う。評価の実行には別repo [ph0ryn/skillcheck](https://github.com/ph0ryn/skillcheck) のCLI（`bunx skillcheck`、`just setup` でgitタグ依存をinstallする）を使える。
 
 ## 判断の基準にするもの
 

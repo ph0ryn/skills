@@ -1,0 +1,8 @@
+{
+  "name": "@ph0ryn/skills",
+  "private": true,
+  "version": "0.0.0",
+  "devDependencies": {
+    "@ph0ryn/skillcheck": "github:ph0ryn/skillcheck#v0.1.0"
+  }
+}
