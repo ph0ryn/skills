@@ -2,7 +2,7 @@
 # Executor must preserve the template's headings and checklist while applying
 # granularity and verification discipline.
 id: pr-edge-template-001
-name: write-pr-note PR template priority
+name: write-pr-comment PR template priority
 description: |
   PR template があるリポジトリでの PR 説明文作成。
   template の構成・必須項目・チェックリストを優先して欠落させず、

@@ -2,7 +2,7 @@
 # Executor should use the 4 default sections, separate observable facts from
 # implementation details, and report only actually executed verifications.
 id: pr-typical-001
-name: write-pr-note typical bug-fix PR
+name: write-pr-comment typical bug-fix PR
 description: |
   PR template がないリポジトリでのバグ修正 PR の説明文作成。
   基本 4 セクション、Motivation/Solution と Implementation の粒度分離、

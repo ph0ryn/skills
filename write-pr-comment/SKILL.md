@@ -1,5 +1,5 @@
 ---
-name: write-pr-note
+name: write-pr-comment
 description: Pull Request を作成するとき、または PR の説明文（body / description）を作成・編集・レビューするときに使う。リポジトリに PR template がない場合や、template に記載粒度の指定がない場合の補完に適用する。
 ---
 

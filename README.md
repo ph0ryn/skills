@@ -13,7 +13,7 @@
 |[`read-shared-chatgpt`](read-shared-chatgpt/SKILL.md)|ChatGPTの共有リンクから会話を読み取る。JSON API からタイトル・目次・トランスクリプトを段階的に取り出し、生 JSON や冗長フィールドをコンテキストに出さない。|
 |[`read-shared-gemini`](read-shared-gemini/SKILL.md)|Geminiの共有リンクから会話を読み取る。公開 batchexecute RPC からタイトル・目次・トランスクリプトを段階的に取り出し、生レスポンスや冗長フィールドをコンテキストに出さない。|
 |[`readme-should-be`](readme-should-be/SKILL.md)|リポジトリの用途に合わせた README の作成・整理・レビュー。|
-|[`write-pr-note`](write-pr-note/SKILL.md)|PR template がないとき・細かい指定がないときの PR 説明文の作成・整理。技術詳細を `Implementation` に閉じ込め、他を観測的な記述に保つ。|
+|[`write-pr-comment`](write-pr-comment/SKILL.md)|PR template がないとき・細かい指定がないときの PR 説明文の作成・整理。技術詳細を `Implementation` に閉じ込め、他を観測的な記述に保つ。|
 
 ## LICENSE
 

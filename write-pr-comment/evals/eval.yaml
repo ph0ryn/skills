@@ -1,12 +1,12 @@
-name: write-pr-note-eval
+name: write-pr-comment-eval
 description: |
-  write-pr-note の評価スイート。
+  write-pr-comment の評価スイート。
   測る軸は (1) 基本 4 セクション構成と粒度の分離、(2) PR template 優先と欠落防止・粒度補完、
   (3) 変更の種類に応じたセクション省略・補足・例外（公開 API やリファクタリング）、
   (4) 既存 PR 説明文のレビュー（実装詳細の漏れ・未実行テスト・diff 不一致の検出）。
   収束条件: unclear 0 と全 grader 通過が 2 回連続。
 
-skill: write-pr-note
+skill: write-pr-comment
 version: "0.1"
 
 config:

@@ -2,7 +2,7 @@
 # Tests proportional brevity, supplementary sections, and not awkwardly paraphrasing
 # public API/CLI names or refactoring targets.
 id: pr-edge-scope-002
-name: write-pr-note scope and exception handling
+name: write-pr-comment scope and exception handling
 description: |
   typo 修正のセクション省略と、公開 CLI オプション変更（破壊的変更あり）での
   補足セクション追加・公開名を無理に言い換えない判断を測る。

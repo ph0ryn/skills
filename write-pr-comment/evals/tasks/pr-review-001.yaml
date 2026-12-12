@@ -2,7 +2,7 @@
 # Tests catching leaked implementation details, fabricated/unrun verification,
 # and mismatch with the actual diff.
 id: pr-review-001
-name: write-pr-note draft review and revision
+name: write-pr-comment draft review and revision
 description: |
   既存の PR 説明文ドラフトをレビュー・修正する依頼。
   Motivation/Solution への実装詳細の漏れ、未実行テストの断定、
