@@ -1,6 +1,6 @@
 ---
 name: skillcheck-eval
-description: 'Use when iterating on a skill''s prompt with the skillcheck CLI (bunx skillcheck) — authoring scenarios, choosing graders, interpreting unclear-points, advancing a ledger, and judging convergence. Encodes the four-stage iteration pattern observed in real iter loops (structural fix → grader breadth → surface-form coverage → residual unclear) and the scenario-design pitfalls (blank-slate executor''s network limit, prompt expectation explicitness, regex coverage of Japanese/English surface forms). Meta-skill: do NOT auto-invoke for routine skill edits; fires only when the user explicitly runs skillcheck or asks for a skill-quality eval.'
+description: Use only when explicitly asked to evaluate an agent skill, run skillcheck, design skill evaluation scenarios or graders, or interpret skillcheck trial results and convergence. Skip routine skill edits.
 ---
 
 # skillcheck-eval
@@ -69,6 +69,7 @@ By default the executor gets `read` and nothing else, so it cannot fetch a web U
   ```
 
   Without this clarification, the executor will mark the unrunnable phase as "Execution: stuck" in Self-report. That is a false signal; the skill is not the problem.
+
 - **Allowlist tools.** Put `config.tools: [bash]` in `eval.yaml`; it is added to the default `read`. pi's unit is `bash` — the whole shell — so there is no `curl`-and-`jq`-only option. The allowlist reaches the executor only; the LLM judge always stays `--no-tools`. Prefer frozen fixtures over live network calls in scenarios: a real URL can change or disappear and makes the eval non-reproducible.
 
 ### Pitfall: prompts that don't bind expected output shape
@@ -123,7 +124,7 @@ Each trial appends a structured Self-report block. Read these fields:
 - **Discretionary fill-ins** — places the executor improvised. Each one is a candidate for "the skill should specify this".
 - **Retries** — should be 0 in a healthy run. > 0 = the skill required clarification mid-task.
 
-A clean run has all phases OK, unclear=0, fill-ins=(none), retries=0. The next reasonable goal after unclear=0 is unclear=0 again — convergence is two consecutive runs at this state.
+Compare the actual deliverable with the rubric even when every phase is OK. If the verdict conflicts with its explanation, inspect the saved output and grading record before changing the skill.
 
 ## Ledger pattern (`<skill>/evals/ledger.yaml`)
 
@@ -151,7 +152,7 @@ iterations:
 
 When you see an unclear-point, ask: *what class of mistake produced this?* Not "this exact thing went wrong" — *what shape of error would always produce this kind of failure?* The class-level rule is what generalizes; the trace is just the example.
 
-```
+```text
 Issue:    "skill never told executor to stop when catalog has a fit"
 Cause:    "When NOT to use" stated alternative but didn't enforce halt
 General Fix Rule:
@@ -164,19 +165,17 @@ The rule is reusable across skills. Future evals that hit a similar shape should
 
 ## Convergence
 
-`skillcheck` declares CONVERGED when **two consecutive iterations have zero new unclear-points and a full pass rate**. In practice:
+Let `iterate` generate the ledger and report its actual status (`CONVERGED`, `DIVERGENCE-SIGNAL`, or `CAPPED`). Report `CONVERGED` only when `iterate` records two consecutive iterations with `overall_pass_rate == 1` and `new_unclear_count == 0`. A failed grader resets the streak even when the executor reports no confusion.
 
-- A residual unclear-point that is structural to the eval setup (e.g., "cannot fetch URLs") still counts in `new_unclear_count`. State the constraint in the scenario prompt instead of chasing the skill body.
-- A residual that is non-deterministic (one trial flags it, the next does not) is a soft signal. If the skill is otherwise stable and the unclear is below the action threshold, declare convergence.
-- A residual that is **deterministic and content-related** must be addressed before declaring convergence — this is Stage 1 work, not closure.
-
-`iterate` decides CONVERGED / DIVERGENCE-SIGNAL / CAPPED from the ledger; the ledger itself is generated, not hand-edited.
+- The ledger matches General Fix Rules after trimming and lowercasing. A repeated rule contributes to `reseen_count` and can still fail a grader that checks total unclear points.
+- Check which tasks and prompt version the runs covered. A passing retry of one task establishes only that result. Keep earlier failures visible and distinguish sampling variation from a measured improvement.
+- If the environment blocks a required action, make the scenario executable before attributing the failure to the skill. For recurring content errors, fix the instruction at the decision that produced the error.
 
 ## Test layout convention
 
 In skillcheck, eval files live **inside the skill directory**, mirroring [agentskills.io's evaluating-skills layout](https://agentskills.io/skill-creation/evaluating-skills). This lets a single skill repo carry its own eval suite and ship as a self-contained unit:
 
-```
+```text
 <skill>/                                # the target skill (distribution unit)
 ├── SKILL.md
 └── evals/
@@ -210,7 +209,7 @@ bunx skillcheck <skill>/evals/eval.yaml --task <task-id>
 # Single eval with baseline (with_skill vs without_skill, reports Delta).
 bunx skillcheck <skill>/evals/eval.yaml --baseline
 
-# Iteration loop (auto re-runs while pass rate improves; writes ledger.yaml).
+# Iteration loop (writes ledger.yaml and stops on convergence, divergence signal, or the iteration cap).
 bunx skillcheck iterate <skill>/evals/eval.yaml --max 4
 
 # Audit a skill directory (frontmatter, body length, When-NOT-to-use,
@@ -236,7 +235,7 @@ Each run prints `TOKENS:` per task (executor input/output/total, judge total, co
 
 | Mistake | Fix |
 |---|---|
-| Re-running iterations without editing the skill | If the skill body did not change, the result is just a different LLM sample. Edit before re-running. |
+| Treating a rerun as evidence of a fix | Repeat unchanged trials to check stability. Compare the same scenarios before and after a change to assess its effect. |
 | Using only LLM graders | They are non-deterministic and slow. Pair with surface graders. |
 | Adding graders after every failure | Graders are not the safety net; the skill is. Add a grader only when an unmeasured behavior matters. |
 | Not setting `config.model` | skillcheck requires an explicit `provider/model-id` from `pi --list-models`; there is no default. Plan budget accordingly. |
