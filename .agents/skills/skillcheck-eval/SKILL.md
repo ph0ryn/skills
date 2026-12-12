@@ -5,115 +5,46 @@ description: Use only when explicitly asked to evaluate an agent skill, run skil
 
 # skillcheck-eval
 
-Empirical evaluation loop for skill prompts, codified from real iter runs.
-This skill is the operating manual for `skillcheck`; the CLI itself lives in
-the separate [ph0ryn/skillcheck](https://github.com/ph0ryn/skillcheck) repository
-(installed here as a pinned git-tag dependency; see its README for argument-level reference).
+Use this guide with `empirical-prompt-tuning` for explicit skill evaluations. The [skillcheck CLI](https://github.com/ph0ryn/skillcheck) runs repeatable scenarios. The independent execution pass checks how the skill works for a user.
 
-`skillcheck` extends [microsoft/waza](https://github.com/microsoft/waza) with
-`empirical-prompt-tuning` semantics on top: forced Self-report, ledger
-across iterations, four grader types, and convergence detection.
+## Before running trials
 
-## When to invoke
+1. Compare the description with the actual workflow. Identify what the user normally supplies and what the skill must obtain or decide.
+2. Fix the scenarios and success criteria before editing. Mark critical requirements and reserve an unseen case for the final check. Include a typical request and a realistic failure mode.
+3. Follow `empirical-prompt-tuning` for fresh executors, self-reports, independent scoring and the failure pattern ledger. Dispatch from a clean context. Record unavailable metrics as unavailable.
+4. Separate reproducible checks from live dependencies. A captured response tests parsing. To check retrieval, give an independent executor just a public link and verify the result against the source. Keep fixture paths, network restrictions and grader conventions in the evaluation setup.
 
-Explicit user request only:
+## Diagnose before editing
 
-- "evaluate this skill with skillcheck"
-- "iterate on `<skill>` until it converges"
-- "add a skillcheck scenario for `<scenario>`"
-- "interpret these unclear-points / Self-report"
+Compare the saved deliverable, self-report and grader evidence. Identify the first decision that went wrong. Check the ledger for prior attempts to address it.
 
-When NOT to use:
-
-- One-off skill edits (typo fix, tightening one sentence) — direct edit, no eval cycle.
-- A skill is brand-new and has no scenarios yet — author the SKILL.md first; only run eval once you have a stable target to measure.
-- The user did not ask for evaluation — meta-skill, no auto-invoke.
-
-## The four-stage iteration pattern
-
-Repeated across the `skill-selector`, `nix-setup`, and `skill-finder` evals. Treat it as the default trajectory; it converges in 3-4 iterations when the skill is structurally sound.
-
-| Stage | What you fix | Typical Iter | Symptom of being on this stage |
-|---|---|---|---|
-| 1. Structural fix | A whole behavior is missing — the skill never tells the executor to do X. | 1 → 2 | LLM grader and surface graders **both** fail; pass rate jumps after one edit. |
-| 2. Grader breadth | Skill is correct; surface graders are too narrow (regex only matches one phrasing). | 2 → 3 | LLM grader passes; surface grader fails on the same axis. Widen the regex; do not "force" the LLM to use one phrasing. |
-| 3. Surface-form coverage | LLM uses Japanese / synonym / abbreviation that the regex didn't anticipate. | 3 → 4 | One trial passes, the other fails on the same grader. The miss is a surface form, not a content gap. |
-| 4. Residual unclear | What's left is structural to the eval setup (blank-slate executor cannot run real tools), not the skill body. | terminal | Self-report flags "Execution stuck — cannot run web fetch / external command". Mark in the ledger; do not chase. |
-
-A skill that needs more than 4 iterations probably has a deeper design issue. Re-read the skill body before adding more graders.
-
-## Authoring scenarios (`tasks/*.yaml`)
-
-Two roles, both mandatory:
-
-- **Typical (median)** — the most common shape of the user request. Should pass at convergence; the gating cost is "did the skill engage at all?"
-- **Edge** — a known failure mode the skill is supposed to handle. Examples: an out-of-scope request the skill should refuse, a sibling skill's territory the skill should defer to.
+- If the skill failed to load, inspect the trigger and whether the request belongs in scope.
+- If the answer violates a requirement, name that requirement and fix the general decision rule. Change one theme at a time.
+- If a grader rejects an acceptable answer, demonstrate the mismatch with both a valid example and a counterexample before changing the grader. Keep grading changes separate from prompt comparisons.
+- If a tool or input was unavailable, report which part of the workflow remains untested. Avoid teaching the skill to expect the test setup.
 
 ### How the skill reaches the executor
 
 `skillcheck` registers the target as a pi skill (`--skill <SKILL.md>`) with discovery off, advertises it in the system prompt as `<available_skills>`, and sends only the scenario as the prompt. The executor must call `read` on the skill file itself; the body is never pasted into the prompt and `/skill:` is not used. If a with-skill trial finishes turn 1 without loading the skill, pi is killed immediately and the trial fails as `_skill_not_fired` (graders are skipped). If a task sets `expected.max_tokens`, pi is also killed at the first turn boundary where cumulative `total_tokens` exceeds the limit (`_token_limit`). If `eval.yaml` defines a `regression` block, single runs automatically run `without_skill` and enforce the quality/efficiency gate (pass `--no-regression` to skip). Firing is recorded as `skill_invoked` per trial, `Skill fired: n/m` in the console, and `benchmark.json` → `skill_invocation`. When trials fail `_skill_not_fired`, fix the description or the scenario before touching the body — a non-fired run says nothing about instruction quality.
 
-### Pitfall: the executor has no tools beyond `read`
+### Tool access
 
-By default the executor gets `read` and nothing else, so it cannot fetch a web URL or run external commands. Two ways to handle a workflow that needs them:
+The executor starts with `read`. For a planning task, state which actions are unavailable and ask for a plan. A narrated plan cannot establish that execution works.
 
-- **Narrate instead.** State the constraint in the scenario prompt so the executor describes the workflow rather than trying to run it:
-
-  ```yaml
-  inputs:
-    prompt: |
-      <task description>
-      Real network fetches and external commands are not available;
-      narrate the workflow you would run and the candidates you would
-      expect, with rubric application and skillcheck eval / pinning notes.
-  ```
-
-  Without this clarification, the executor will mark the unrunnable phase as "Execution: stuck" in Self-report. That is a false signal; the skill is not the problem.
-
-- **Allowlist tools.** Put `config.tools: [bash]` in `eval.yaml`; it is added to the default `read`. pi's unit is `bash` — the whole shell — so there is no `curl`-and-`jq`-only option. The allowlist reaches the executor only; the LLM judge always stays `--no-tools`. Prefer frozen fixtures over live network calls in scenarios: a real URL can change or disappear and makes the eval non-reproducible.
-
-### Pitfall: prompts that don't bind expected output shape
-
-If the prompt says "give me a list of skills" but the grader regex needs the literal token `playwright-test`, the executor may produce a synonym that satisfies the user but fails the regex. Either:
-
-- Make the prompt enumerate what the answer must contain (less natural), or
-- Pair every surface grader with a semantic LLM grader (preferred — see below).
+For a task that requires commands, `config.tools: [bash]` adds shell access to the executor. This grants the entire shell. The judge always runs with `--no-tools`. Use controlled inputs for repeatability and test the real integration separately.
 
 ## Grader selection
 
-Four types. Use them in pairs.
+Choose checks for observable requirements. A scenario can combine several checks when each catches a different failure.
 
-| Type | Use for | Cost | Failure mode |
-|---|---|---|---|
-| `text` (regex) | Surface-literal token presence | ~free | Too narrow; misses synonyms / Japanese / abbreviation. **Default to broad alternation.** |
-| `code` (JS expr) | Structural assertions on the output (line count, JSON shape) | ~free | Brittle to formatting drift; reserve for shape, not content. |
-| `self-report` | Phase trace / unclear-points discipline | ~free | LLM may always self-report "OK"; pair with another grader. |
-| `llm` (LLM-as-Judge) | Semantic equivalence and rubric checks | costly | Non-deterministic; check pass rate across `trials_per_task ≥ 2`. |
+| Type | Use for | Check for |
+| --- | --- | --- |
+| `text` | Required literals such as a public option or error code | Valid spellings and false matches in unrelated text |
+| `code` | Machine-checkable structure or bounds | Assumptions about optional formatting |
+| `self-report` | Difficulties, retries and missing evidence | A confident executor can still give a wrong answer |
+| `llm` | Meaning, completeness and judgment in context | Inconsistent verdicts or explanations across trials |
 
-### Standard pair pattern
-
-For each behavioral axis, write **two graders**:
-
-1. A surface `text` grader with deliberately broad alternation. Goal: deterministic, fast, catches obvious misses.
-2. An `llm` grader with a multi-clause rubric. Goal: catches semantic equivalents and judges nuance.
-
-When the LLM grader passes but the surface grader fails on the same axis, **widen the surface regex** (Stage 2). Do not make the prompt force a specific phrasing — that distorts the skill's natural output.
-
-### Regex coverage that bites in practice
-
-- Japanese vs English: `スクレイプ` vs `scrape`, `非互換` vs `incompatible`, `信頼` vs `trust`. Always include both.
-- Pinning vocabulary: `pin to a tag`, `pinned via SHA`, `resolved with a tag`, `tag-pinned`. Use a single broad alternation.
-- Synonyms for "stop": `stop`, `do not adopt`, `refuse`, `reject`, `defer`, `redirect`.
-
-A useful template:
-
-```yaml
-- name: pinning_vocab
-  type: text
-  config:
-    regex_match:
-      - "(?i)(pin(ned|ning)?\\s*(to|via|with)?\\s*(a\\s+)?(tag|sha|ref|version))|(apm\\s+view)|(adopt.*after.*eval)"
-```
+Only require exact wording when the user or interface requires it. Compare semantic judgments with the actual output, especially when graders disagree.
 
 ## Self-report — what to read for
 
@@ -165,7 +96,7 @@ The rule is reusable across skills. Future evals that hit a similar shape should
 
 ## Convergence
 
-Let `iterate` generate the ledger and report its actual status (`CONVERGED`, `DIVERGENCE-SIGNAL`, or `CAPPED`). Report `CONVERGED` only when `iterate` records two consecutive iterations with `overall_pass_rate == 1` and `new_unclear_count == 0`. A failed grader resets the streak even when the executor reports no confusion.
+Keep the generated `evals/ledger.yaml` with the evaluation suite. Let `iterate` report its actual status (`CONVERGED`, `DIVERGENCE-SIGNAL`, or `CAPPED`). Report `CONVERGED` only when `iterate` records two consecutive iterations with `overall_pass_rate == 1` and `new_unclear_count == 0`. A failed grader resets the streak even when the executor reports no confusion.
 
 - The ledger matches General Fix Rules after trimming and lowercasing. A repeated rule contributes to `reseen_count` and can still fail a grader that checks total unclear points.
 - Check which tasks and prompt version the runs covered. A passing retry of one task establishes only that result. Keep earlier failures visible and distinguish sampling variation from a measured improvement.
@@ -194,7 +125,7 @@ The monorepo-legacy layout (`<repo-root>/evals/<skill>/eval.yaml` + `<repo-root>
 
 ## Running the loop
 
-Bare minimum:
+Set `config.model` to an available `provider/model-id` from `pi --list-models`. Check the scope and cost before running multiple trials.
 
 ```bash
 # Scaffold the eval skeleton (run inside the skill's own dir).
@@ -227,53 +158,10 @@ Per-iteration cost depends on `config.model` and the number of scenarios/trials.
 
 ### Reading token usage
 
-Each run prints `TOKENS:` per task (executor input/output/total, judge total, combined cost). Files carry the same numbers: `timing.json` → `token_usage` and per-trial `token_usage` for the executor, `grading.json` → `judge_token_usage`, `benchmark.json` → `run_summary.<config>.token_usage` (plus `delta.total_tokens` / `delta.cost_usd` with `--baseline`). Use executor input tokens to compare skill body size across iterations — the body only enters context on trials where the skill fired; judge tokens are a grader cost, not a skill cost. Tokens are unavailable for runs made before JSON mode was introduced — there is no historical log to recover.
+Each run prints `TOKENS:` per task (executor input/output/total, judge total, combined cost). Files carry the same numbers: `timing.json` → `token_usage` and per-trial `token_usage` for the executor, `grading.json` → `judge_token_usage`, `benchmark.json` → `run_summary.<config>.token_usage` (plus `delta.total_tokens` / `delta.cost_usd` with `--baseline`). Compare costs on the same tasks and check whether the skill fired. Input tokens include tool results and other context. Report judge costs separately.
 
-`trials_per_task: 2` is the floor — a single trial cannot distinguish "the skill is unstable" from "the LLM had a bad sample." Bump to 3 only if you suspect non-determinism on a critical axis.
+A single trial can expose a defect. Repeat trials before drawing conclusions about reliability. If failures persist, revisit the decision rule and the evaluation setup before adding instructions or graders.
 
-## Common pitfalls
+## Reporting results
 
-| Mistake | Fix |
-|---|---|
-| Treating a rerun as evidence of a fix | Repeat unchanged trials to check stability. Compare the same scenarios before and after a change to assess its effect. |
-| Using only LLM graders | They are non-deterministic and slow. Pair with surface graders. |
-| Adding graders after every failure | Graders are not the safety net; the skill is. Add a grader only when an unmeasured behavior matters. |
-| Not setting `config.model` | skillcheck requires an explicit `provider/model-id` from `pi --list-models`; there is no default. Plan budget accordingly. |
-| Iterating past 4 without re-reading the skill | If you're past iter 4 and still chasing failures, the skill body has a structural gap. Stop iterating; rewrite the section. |
-| Not committing the ledger | The ledger is the durable artifact. Future evals build on past General Fix Rules. Lose it and you lose the institutional memory. |
-
-## Scope vs `empirical-prompt-tuning`
-
-This skill is the **implementation guide**; `empirical-prompt-tuning` is the **methodology**. They are complementary — neither subsumes the other, because the dispatch mechanisms differ (Task-tool subagent vs external CLI process).
-
-| Concern | skillcheck-eval | empirical-prompt-tuning |
-|---|---|---|
-| Methodology / first principles (bias-free executor, Self-report rationale) | (referenced) | **owns** |
-| CLI operation (`eval` / `iterate` / `variant` / `compare`) | **owns** | n/a |
-| Scenario YAML authoring | **owns** | n/a |
-| Grader selection (text / code / self-report / llm) | **owns** | n/a |
-| Iter pattern derived from real iter loops (4-stage signature) | **owns** | n/a |
-| Ledger schema (`ledger.yaml`) and General Fix Rule extraction | **owns** | shared |
-| Convergence definition (2 consecutive zero-unclear) | shared | **owns the canonical version** |
-| Iter 0 description / body consistency check (static, no dispatch) | n/a | **owns** |
-| `tool_uses` relative-value analysis (only possible via Task-tool subagent) | n/a | **owns** |
-| `[critical]` tag in the requirements checklist | n/a | **owns** |
-| Fix-propagation patterns (conservative / overshoot / zero-shoot) | n/a | **owns** |
-| Pairwise-comparison caveats (counterbalance ordering) | (referenced) | **owns** |
-| Structural review mode (text consistency only, not execution) | n/a | **owns** |
-| Environment constraints (Task tool unavailable in current session) | n/a | **owns** |
-| Red-flag table (self-reread rationalization, etc.) | n/a | **owns** |
-
-**Use `empirical-prompt-tuning` when:** evaluating inside a Claude Code session via Task-tool subagent dispatch; needing `tool_uses` measurement of the executor; running the Iter 0 static consistency check; writing the `[critical]`-tagged requirements checklist.
-
-**Use `skillcheck-eval` (this skill) when:** running the eval as an external CLI process; persisting iteration history as YAML for repeatability or CI; encoding scenarios that re-run after every skill edit; gating an external skill candidate before adoption (cf. `skill-finder`).
-
-A real flow often uses both: `empirical` for the in-session Iter 0 + first dispatch to confirm direction, then `skillcheck-eval` for the iter loop and durable ledger.
-
-## Related
-
-- `empirical-prompt-tuning` — methodology this skill operationalizes; see scope table above for responsibility split
-- `superpowers:writing-skills` — TDD framing for skills; pairs with this skill (write skill → eval → iterate)
-- `skill-finder` — uses skillcheck-eval as the adoption gate for cross-source candidates
-- [ph0ryn/skillcheck README](https://github.com/ph0ryn/skillcheck#readme) — CLI argument reference
-- [ph0ryn/skillcheck spec](https://github.com/ph0ryn/skillcheck/blob/main/docs/spec.md) — CLI contract
+Give the prompt revision, executor model, scenarios, trial counts and any failure or rerun. Distinguish a single suite result from the latest result per task across revisions. Report CLI convergence separately from the independent hold-out and stability checks in `empirical-prompt-tuning`.
