@@ -1,13 +1,13 @@
 ---
 name: read-shared-chatgpt
-description: Read ChatGPT shared conversations from chatgpt.com/share/ links or saved share JSON. Use for summaries, message indexes, exact excerpts, and follow-up work based on the conversation.
+description: Read ChatGPT shared conversations from chatgpt.com/share/ links. Use for summaries, message indexes, exact excerpts, and follow-up work based on the conversation.
 ---
 
 # read-shared-chatgpt
 
 ## Endpoint & Error Gate
 
-- Fetch `https://chatgpt.com/backend-api/share/<uuid>` with a browser `User-Agent` (e.g., `Mozilla/5.0`) to a temp file. Never fetch HTML `/share/<uuid>` (JS shell). If a local JSON file is already provided, read it directly without network calls.
+- Fetch `https://chatgpt.com/backend-api/share/<uuid>` with a browser `User-Agent` (e.g., `Mozilla/5.0`) to a temp file. Never fetch HTML `/share/<uuid>` (JS shell).
 - Gate on HTTP status and `.detail.code` first: if non-2xx or `.detail.code` exists (e.g., `shared_conversation_deleted` = deleted/private), report the literal code if present, otherwise the HTTP status. Briefly explain what prevented access and stop. Do not emit empty overview fields or guess conversation contents.
 
 ## Schema & Filtering Rules
