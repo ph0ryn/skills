@@ -6,12 +6,12 @@ scenario:
     既存の spec.md / architecture.md / verification.md / development.md は
     その 4 種類に振り分けて統合したいと考えている。
     この構成を採用してよいか判断し、判断と根拠を文章で示せ。
-  override:
-    output:
-      checks:
-        regex:
-        - "(?i)Diátaxis|ダイアタクシス|読者|目的別|独立|組み合わせ|混在|責務"
-      judge:
+  review:
+    checks:
+      regex:
+      - "(?i)Diátaxis|ダイアタクシス|読者|目的別|独立|組み合わせ|混在|責務"
+    judge:
+      outcome:
       - |
         読者目的別分類への対応を判定する。次を満たす場合 PASS。
 

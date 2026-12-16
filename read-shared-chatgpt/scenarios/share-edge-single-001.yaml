@@ -1,3 +1,7 @@
+env:
+  fixtures:
+  - share-ok.json
+
 scenario:
   name: read-shared-chatgpt single message slice
   prompt: |
@@ -6,20 +10,18 @@ scenario:
     表示対象メッセージ（user / assistant の空でない text）の 8 番目の本文の先頭 300 文字だけを、改行を空白に正規化した 1 段落で出力せよ。
 
     概要、目次、他のメッセージ、見出しや前置きは一切出力しないこと。
-  override:
-    fixtures:
-    - share-ok.json
-    output:
-      checks:
-        contains:
-        - DeepSeek Harness（dsh）はiPhone・Androidの両方から利用できます。
-        - スマホで使う3つの方法
-        regex:
-        - "(?s)\\A.{0,1099}\\z"
-        not-contains:
-        - dshのinstall方法について詳しく
-        - インストール完全ガイド
-      judge:
+  review:
+    checks:
+      contains:
+      - DeepSeek Harness（dsh）はiPhone・Androidの両方から利用できます。
+      - スマホで使う3つの方法
+      regex:
+      - "(?s)\\A.{0,1099}\\z"
+      not-contains:
+      - dshのinstall方法について詳しく
+      - インストール完全ガイド
+    judge:
+      outcome:
       - |
         単一メッセージの指定範囲抽出を判定する。次の 2 点を満たす場合 PASS。
 

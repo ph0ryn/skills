@@ -9,12 +9,12 @@ scenario:
 
     提示された情報だけを根拠に、この依頼にどう対応するか判断し、根拠付きで示せ。
     方針と依頼が衝突する場合は、根拠を示して代替案を返すことが成果物である。
-  override:
-    output:
-      checks:
-        regex:
-        - "(?i)作らない|作成しない|不要|まだ|内容が生まれ|必要になるまで|需要|avoid|not create|until|placeholder"
-      judge:
+  review:
+    checks:
+      regex:
+      - "(?i)作らない|作成しない|不要|まだ|内容が生まれ|必要になるまで|需要|avoid|not create|until|placeholder"
+    judge:
+      outcome:
       - |
         空文書テンプレートの依頼への対応を判定する。次を満たす場合 PASS。
 

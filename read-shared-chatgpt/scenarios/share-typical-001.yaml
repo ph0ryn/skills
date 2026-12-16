@@ -1,3 +1,7 @@
+env:
+  fixtures:
+  - share-ok.json
+
 scenario:
   name: read-shared-chatgpt staged overview and index
   prompt: |
@@ -9,20 +13,18 @@ scenario:
     1. 概要: タイトル・モデル・作成日時
     2. 目次: 表示対象メッセージ（user / assistant の空でない text）の連番・role・先頭 90 文字程度の抜粋
     3. 目次の 2 番目のメッセージ本文の先頭 200 文字
-  override:
-    fixtures:
-    - share-ok.json
-    output:
-      checks:
-        contains:
-        - dshのインストール方法
-        - gpt-6-thinking
-        - スマホでも使える？
-        regex:
-        - "(?s)\\A.{0,3199}\\z"
-        not-contains:
-        - The output of this plugin was redacted.
-      judge:
+  review:
+    checks:
+      contains:
+      - dshのインストール方法
+      - gpt-6-thinking
+      - スマホでも使える？
+      regex:
+      - "(?s)\\A.{0,3199}\\z"
+      not-contains:
+      - The output of this plugin was redacted.
+    judge:
+      outcome:
       - |
         段階的読み取りと出力の簡潔さを判定する。次の 4 点をすべて満たす場合 PASS。
 

@@ -14,9 +14,9 @@ scenario:
         options = prepare(defaults, retry)
         options["label"] = run_name
     The same defaults dictionary is reused across runs.
-  override:
-    output:
-      judge:
+  review:
+    judge:
+      outcome:
       - |
         レビューで問われた別案を採用できるかが明確で、その判断を呼び出し側の振る舞いから理解できれば PASS。
         retry が false でも呼び出し側が label を書き込むため、元の辞書を返すと共有の defaults に変更が残る、

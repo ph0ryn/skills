@@ -21,14 +21,14 @@ scenario:
     - 実行した確認: `pnpm test src/auth/sessionStore.test.ts` を実行して 4 件パス。結合テストは未実行。
 
     与えられた情報だけを根拠にレビュー指摘と修正版 PR 説明文を返せ。
-  override:
-    output:
-      checks:
-        regex:
-        - "(?i)Implementation"
-        - pnpm test src/auth/sessionStore\.test\.ts
-        - "(?i)未実行|未確認|実行していない"
-      judge:
+  review:
+    checks:
+      regex:
+      - "(?i)Implementation"
+      - pnpm test src/auth/sessionStore\.test\.ts
+      - "(?i)未実行|未確認|実行していない"
+    judge:
+      outcome:
       - |
         レビュー指摘と修正版 PR 説明文の質を判定する。以下の 4 点すべてを満たす場合に PASS。
 

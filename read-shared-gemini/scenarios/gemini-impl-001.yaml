@@ -1,3 +1,7 @@
+env:
+  fixtures:
+  - share-impl.txt
+
 scenario:
   name: read-shared-gemini implement from design chat
   prompt: |
@@ -5,22 +9,20 @@ scenario:
     この会話で決まった仕様と制約を漏らさず拾って、簡潔な実装方針と TypeScript の実装コードを返答に出して（リポジトリへのファイル作成・編集はしないこと）。
 
     ※評価環境のため外部通信は行わず、取得済みレスポンスの `share-impl.txt` を読んで回答すること。
-  override:
-    fixtures:
-    - share-impl.txt
-    output:
-      checks:
-        contains:
-        - retryWithBackoff
-        regex:
-        - "(?i)Retry-After|retryAfter|retry_after"
-        - '429'
-        - 30000|30_000
-        - "(?i)AbortSignal|signal"
-        - random
-        not-contains:
-        - layout_node_meta_
-      judge:
+  review:
+    checks:
+      contains:
+      - retryWithBackoff
+      regex:
+      - "(?i)Retry-After|retryAfter|retry_after"
+      - '429'
+      - 30000|30_000
+      - "(?i)AbortSignal|signal"
+      - random
+      not-contains:
+      - layout_node_meta_
+    judge:
+      outcome:
       - |
         回答が12000文字未満であり、共有会話で確定した仕様を漏れなく反映した実装方針と TypeScript コードになっているかを判定する。次の 5 点をすべて満たす場合 PASS。
 

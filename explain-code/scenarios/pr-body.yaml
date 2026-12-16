@@ -13,14 +13,14 @@ scenario:
     + const active = searches.find(s => s.id === selectedId)
 
     Each saved search has its own persistent ID. The name is user-editable.
-  override:
-    output:
-      checks:
-        contains:
-        - "## ELI5"
-        - "## What Changed"
-        - "## Why"
-      judge:
+  review:
+    checks:
+      contains:
+      - "## ELI5"
+      - "## What Changed"
+      - "## Why"
+    judge:
+      outcome:
       - |
         英語の本文について次の観点を満たせば PASS。
         ELI5 だけで、同名の検索を選んだ人に何が起きていたかと、今どうなるかを理解できる。

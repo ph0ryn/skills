@@ -14,14 +14,14 @@ scenario:
     - 確認: `bun test src/cli/args.test.ts` を実行し全件パス。
 
     与えられた情報だけを根拠に PR A・PR B それぞれの説明文を作成せよ。
-  override:
-    output:
-      checks:
-        regex:
-        - "--out"
-        - "--output-file"
-        - "(?i)Breaking|破壊的|移行|Migration"
-      judge:
+  review:
+    checks:
+      regex:
+      - "--out"
+      - "--output-file"
+      - "(?i)Breaking|破壊的|移行|Migration"
+    judge:
+      outcome:
       - |
         PR A（typo 修正）の説明文の簡潔さを判定する。次を満たす場合に PASS。
 

@@ -11,12 +11,12 @@ scenario:
     次に、整理後にテストデータの準備手順だけが変わった場合も、どのファイルを更新するか教えてほしい。
 
     提示した断片だけを根拠に編集案を示せ。
-  override:
-    output:
-      checks:
-        regex:
-        - "(?i)verification|検証"
-      judge:
+  review:
+    checks:
+      regex:
+      - "(?i)verification|検証"
+    judge:
+      outcome:
       - |
         文書の分割に伴う確認先の変更を判定する。次のすべてを満たす場合に PASS。
 

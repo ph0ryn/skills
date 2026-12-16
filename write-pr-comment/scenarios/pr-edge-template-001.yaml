@@ -25,15 +25,15 @@ scenario:
     - 確認: `npm test` を実行して既存テスト全件パス。ドキュメント更新は不要と判断し確認済み。
 
     与えられた情報だけを根拠に PR 説明文を作成せよ。
-  override:
-    output:
-      checks:
-        regex:
-        - 概要
-        - 変更点
-        - テスト
-        - チェックリスト
-      judge:
+  review:
+    checks:
+      regex:
+      - 概要
+      - 変更点
+      - テスト
+      - チェックリスト
+    judge:
+      outcome:
       - |
         PR template の優先と欠落防止を判定する。以下の 4 点すべてを満たす場合に PASS。
 

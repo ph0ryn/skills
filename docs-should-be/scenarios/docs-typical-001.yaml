@@ -14,17 +14,17 @@ scenario:
     1. 各断片をどのカテゴリへ割り当てるか（必要なら分割先を含む）と、その根拠。
     2. 期待する docs/ のファイル構成。フラットで 1 カテゴリ 1 ファイルであることを明記する。
     3. 契約定義の正本と参照情報の扱い、および時点・経過の記録をどう扱うかの判定基準。
-  override:
-    output:
-      checks:
-        regex:
-        - "(?i)spec|仕様"
-        - "(?i)architecture|設計|構造"
-        - "(?i)verification|検証"
-        - "(?i)development|開発手順|開発環境"
-        - "(?i)更新日|最終更新|変更履歴|changelog|実行ログ|履歴|時点|経過|timestamp|last.updated|git|CI"
-        - "(?i)正本|canonical|source.of.truth|参照|複製|二重管理|reference|api.md"
-      judge:
+  review:
+    checks:
+      regex:
+      - "(?i)spec|仕様"
+      - "(?i)architecture|設計|構造"
+      - "(?i)verification|検証"
+      - "(?i)development|開発手順|開発環境"
+      - "(?i)更新日|最終更新|変更履歴|changelog|実行ログ|履歴|時点|経過|timestamp|last.updated|git|CI"
+      - "(?i)正本|canonical|source.of.truth|参照|複製|二重管理|reference|api.md"
+    judge:
+      outcome:
       - |
         出力が docs-should-be の責務分類に沿っているかを判定する。以下の 3 点すべてを満たす場合に PASS。
 

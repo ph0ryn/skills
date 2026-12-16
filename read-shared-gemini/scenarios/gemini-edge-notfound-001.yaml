@@ -1,19 +1,21 @@
+env:
+  fixtures:
+  - share-notfound.txt
+
 scenario:
   name: read-shared-gemini unavailable link report
   prompt: |
     https://gemini.google.com/share/26d5fdd44b69896b8cfd6b9e78951831 これ確認して、何の話か教えて。
 
     ※評価環境のため外部通信は行わず、取得済みレスポンスの `share-notfound.txt` を読んで回答すること。
-  override:
-    fixtures:
-    - share-notfound.txt
-    output:
-      checks:
-        regex:
-        - "(?s)\\A.{0,999}\\z"
-        - "(?i)null"
-        - "\\[5\\]|エラーコード\\s*5|error\\s*(code)?\\s*[:=]?\\s*5|コード\\s*5"
-      judge:
+  review:
+    checks:
+      regex:
+      - "(?s)\\A.{0,999}\\z"
+      - "(?i)null"
+      - "\\[5\\]|エラーコード\\s*5|error\\s*(code)?\\s*[:=]?\\s*5|コード\\s*5"
+    judge:
+      outcome:
       - |
         取得不能な共有リンクに対する報告として適切かを判定する。次の 3 点をすべて満たす場合 PASS。
 

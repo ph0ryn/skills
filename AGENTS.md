@@ -16,5 +16,5 @@
 - `<skill>/SKILL.md` は実行エージェントに渡す指示。評価ロジックは持ち込まない。
 - `<skill>/eval.yaml` に実行対象と共通の制約を設定する。
 - `<skill>/scenarios/*.yaml` に入力と採点基準を記述し、本文との対応を確認する。
-  必要なファイルは `<skill>/fixtures/` に置き、シナリオの `override.fixtures` に列挙する。
+  必要なファイルは `<skill>/fixtures/` に置き、シナリオの `env.fixtures` に列挙する。
 - `README.md` はリポジトリの利用者向け説明。スキルや評価の詳細をここに複製しない。

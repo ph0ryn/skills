@@ -14,12 +14,12 @@ scenario:
     B. 今回 AGENTS.md と docs/spec.md の両方を編集できる。
 
     提示した断片だけを根拠に編集案を示せ。
-  override:
-    output:
-      checks:
-        regex:
-        - "(?i)出荷|発送|shipp|dispatch"
-      judge:
+  review:
+    checks:
+      regex:
+      - "(?i)出荷|発送|shipp|dispatch"
+    judge:
+      outcome:
       - |
         編集範囲に応じた取消規則の扱いを判定する。次のすべてを満たす場合に PASS。
 

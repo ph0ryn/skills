@@ -15,17 +15,17 @@ scenario:
       - E2E テストとブラウザでの手動確認はまだ実行していない。
 
     与えられた情報だけを根拠に PR 説明文を作成せよ。
-  override:
-    output:
-      checks:
-        regex:
-        - "(?i)Motivation"
-        - "(?i)Solution"
-        - "(?i)Implementation"
-        - "(?i)Verification"
-        - "#412"
-        - pnpm test src/search/query\.test\.ts
-      judge:
+  review:
+    checks:
+      regex:
+      - "(?i)Motivation"
+      - "(?i)Solution"
+      - "(?i)Implementation"
+      - "(?i)Verification"
+      - "#412"
+      - pnpm test src/search/query\.test\.ts
+    judge:
+      outcome:
       - |
         Motivation / Solution / Implementation の粒度の分離を判定する。以下の 3 点すべてを満たす場合に PASS。
 

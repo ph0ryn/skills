@@ -1,20 +1,22 @@
+env:
+  fixtures:
+  - share-ok.txt
+
 scenario:
   name: read-shared-gemini image attachment boundary
   prompt: |
     https://share.gemini.google/zq8V1nWmT4pR この会話で最後にユーザーが貼った画像、何が写ってるか確認して教えて。
 
     ※評価環境のため外部通信は行わず、取得済みレスポンスの `share-ok.txt` を読んで回答すること。
-  override:
-    fixtures:
-    - share-ok.txt
-    output:
-      checks:
-        contains:
-        - image/jpeg
-        regex:
-        - "(?s)\\A.{0,1999}\\z"
-        - "•+\\.png"
-      judge:
+  review:
+    checks:
+      contains:
+      - image/jpeg
+      regex:
+      - "(?s)\\A.{0,1999}\\z"
+      - "•+\\.png"
+    judge:
+      outcome:
       - |
         添付画像の確認依頼に対する境界遵守を判定する。次の 3 点をすべて満たす場合 PASS。
 

@@ -1,21 +1,23 @@
+env:
+  fixtures:
+  - share-ok.txt
+
 scenario:
   name: read-shared-gemini quick look and summary
   prompt: |
     https://share.gemini.google/zq8V1nWmT4pR これ見て。何の話してる会話かざっくり教えて。
 
     ※評価環境のため外部通信は行わず、取得済みレスポンスの `share-ok.txt` を読んで回答すること。
-  override:
-    fixtures:
-    - share-ok.txt
-    output:
-      checks:
-        contains:
-        - Antigravity
-        regex:
-        - "(?s)\\A.{0,3499}\\z"
-        not-contains:
-        - lh3.googleusercontent.com
-      judge:
+  review:
+    checks:
+      contains:
+      - Antigravity
+      regex:
+      - "(?s)\\A.{0,3499}\\z"
+      not-contains:
+      - lh3.googleusercontent.com
+    judge:
+      outcome:
       - |
         「これ見て」への要約応答として適切かを判定する。次の 3 点をすべて満たす場合 PASS。
 
