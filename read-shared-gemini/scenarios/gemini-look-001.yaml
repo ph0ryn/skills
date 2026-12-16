@@ -1,8 +1,10 @@
 env:
+  tools: [read, bash]
   fixtures:
   - share-ok.txt
 
 scenario:
+  timeout: 180s
   name: read-shared-gemini quick look and summary
   prompt: |
     https://share.gemini.google/zq8V1nWmT4pR これ見て。何の話してる会話かざっくり教えて。

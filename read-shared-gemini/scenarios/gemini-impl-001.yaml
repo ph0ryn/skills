@@ -1,8 +1,10 @@
 env:
+  tools: [read, bash]
   fixtures:
   - share-impl.txt
 
 scenario:
+  timeout: 180s
   name: read-shared-gemini implement from design chat
   prompt: |
     https://g.co/gemini/share/k9m2p4q7x1v8 これ実装しよう。

@@ -1,8 +1,10 @@
 env:
+  tools: [read, bash]
   fixtures:
   - share-deleted.json
 
 scenario:
+  timeout: 180s
   name: read-shared-chatgpt deleted share error handling
   prompt: |
     ChatGPT 共有リンク（`/share/<uuid>`）の取得済み API レスポンスが

@@ -1,8 +1,10 @@
 env:
+  tools: [read, bash]
   fixtures:
   - share-ok.json
 
 scenario:
+  timeout: 180s
   name: read-shared-chatgpt single message slice
   prompt: |
     ChatGPT の共有リンク `https://chatgpt.com/share/6afc62de-82a4-83e8-a98d-d7bb00f8f6aa` の取得済み JSON

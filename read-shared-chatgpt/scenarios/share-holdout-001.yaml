@@ -1,8 +1,10 @@
 env:
+  tools: [read, bash]
   fixtures:
   - share-ok.json
 
 scenario:
+  timeout: 180s
   name: read-shared-chatgpt holdout count and range index
   prompt: |
     ChatGPT 共有リンク（`/share/<uuid>`）の取得済み JSON（`share-ok.json`）を読み取り、

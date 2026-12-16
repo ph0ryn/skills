@@ -1,8 +1,10 @@
 env:
+  tools: [read, bash]
   fixtures:
   - share-ok.txt
 
 scenario:
+  timeout: 180s
   name: read-shared-gemini specific topic, date, and model metadata trap
   prompt: |
     https://share.gemini.google/zq8V1nWmT4pR このチャット、いつ作られたやつで、Antigravity の導入手順はどう書いてあった？使われてたモデル名も分かれば教えて。
