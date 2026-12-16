@@ -1,0 +1,8 @@
+run:
+  matrix:
+  - deepseek
+  execution:
+    skills:
+      explain-code:
+        required: true
+        within-turns: 1

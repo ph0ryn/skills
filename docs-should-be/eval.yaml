@@ -1,0 +1,8 @@
+run:
+  matrix:
+  - deepseek
+  execution:
+    skills:
+      docs-should-be:
+        required: true
+        within-turns: 1

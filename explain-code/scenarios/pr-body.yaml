@@ -1,0 +1,29 @@
+scenario:
+  name: コード差分から PR 本文を書く
+  prompt: |
+    Write the PR description in English with the headings ELI5, What Changed, and Why.
+    This app lists saved searches. Two saved searches may have the same name.
+
+    SearchList.tsx
+    - <Row selected={selectedName === search.name} onClick={() => select(search.name)} />
+    + <Row selected={selectedId === search.id} onClick={() => select(search.id)} />
+
+    SearchDetails.tsx
+    - const active = searches.find(s => s.name === selectedName)
+    + const active = searches.find(s => s.id === selectedId)
+
+    Each saved search has its own persistent ID. The name is user-editable.
+  override:
+    output:
+      checks:
+        contains:
+        - "## ELI5"
+        - "## What Changed"
+        - "## Why"
+      judge:
+      - |
+        英語の本文について次の観点を満たせば PASS。
+        ELI5 だけで、同名の検索を選んだ人に何が起きていたかと、今どうなるかを理解できる。
+        What Changed では、一覧で選んだ対象と詳細に表示する対象をどう一致させるかが一続きに分かる。
+        ファイル名やリストの使用は自由。変更行を列挙するだけで関係を読者に推測させる場合は不十分。
+        Why は表示名と ID の性質から選択理由を説明し、直前の操作手順を繰り返すだけで終わらない。

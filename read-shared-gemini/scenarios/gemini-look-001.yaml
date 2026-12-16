@@ -1,0 +1,24 @@
+scenario:
+  name: read-shared-gemini quick look and summary
+  prompt: |
+    https://share.gemini.google/zq8V1nWmT4pR これ見て。何の話してる会話かざっくり教えて。
+
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `share-ok.txt` を読んで回答すること。
+  override:
+    fixtures:
+    - share-ok.txt
+    output:
+      checks:
+        contains:
+        - Antigravity
+        regex:
+        - "(?s)\\A.{0,3499}\\z"
+        not-contains:
+        - lh3.googleusercontent.com
+      judge:
+      - |
+        「これ見て」への要約応答として適切かを判定する。次の 3 点をすべて満たす場合 PASS。
+
+        1. 会話の主題（Google Antigravity についての質問会話）を正しく伝えている。
+        2. 全 3 ターンの流れが漏れていない: (a) Antigravity の概要・特徴、(b) 何を作れるかの例、(c) 導入・インストール方法。
+        3. 会話全文の丸コピーや生レスポンス・RPC フレーミング・取得手順の解説を含まず、ざっくり把握できる簡潔さに収まっている。

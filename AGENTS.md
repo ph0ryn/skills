@@ -3,16 +3,18 @@
 ## 目的と範囲
 
 自作の Agent Skill と、その評価シナリオを管理するリポジトリ。
-スキルの内容は `<skill>/SKILL.md`、期待する振る舞いと評価の設定は `<skill>/evals/` が持つ。
-この入口では、それらを変更するときの初期判断に必要な前提だけを扱う。評価の実行には別repo [ph0ryn/skillcheck](https://github.com/ph0ryn/skillcheck) のCLI（`bunx skillcheck`、`just setup` でgitタグ依存をinstallする）を使える。
+スキルの内容は `<skill>/SKILL.md`、期待する振る舞いは `<skill>/scenarios/*.yaml` に記述する。
 
-## 判断の基準にするもの
+## 検査と評価
 
-- スキルの期待する振る舞いの根拠は `evals/tasks/*.yaml` の rubric に。本文との両者の対応を確認する。
-- 新しいスキルや評価データを置くときの形は、既存の `<skill>/SKILL.md` と `<skill>/evals/` に合わせる。
+- PATH 上の `sukiruzu` を使う。`just lint` で全スキルを検査し、`just fix` で修正・整形する。
+- 評価を明示的に依頼されたときだけ `just eval <skill>` を実行する。実行と採点には pi を使う。
+- 共通設定はルートの `sukiruzu.yaml` に置く。試行回数やタイムアウトなどの例外は `<skill>/sukiruzu.yaml` に置く。
 
 ## 責務の境界
 
-- `<skill>/SKILL.md` は executor に渡す指示。スキルの内容はここに置き、評価ロジックは持ち込まない。
-- `<skill>/evals/eval.yaml` はモデル・grader・対象タスクの設定を、`<skill>/evals/tasks/*.yaml` は個別シナリオ（入力・期待・grader）を担う。
+- `<skill>/SKILL.md` は実行エージェントに渡す指示。評価ロジックは持ち込まない。
+- `<skill>/eval.yaml` に実行対象と共通の制約を設定する。
+- `<skill>/scenarios/*.yaml` に入力と採点基準を記述し、本文との対応を確認する。
+  必要なファイルは `<skill>/fixtures/` に置き、シナリオの `override.fixtures` に列挙する。
 - `README.md` はリポジトリの利用者向け説明。スキルや評価の詳細をここに複製しない。

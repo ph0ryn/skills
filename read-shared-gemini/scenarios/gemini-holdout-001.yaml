@@ -1,0 +1,26 @@
+scenario:
+  name: read-shared-gemini specific topic, date, and model metadata trap
+  prompt: |
+    https://share.gemini.google/zq8V1nWmT4pR このチャット、いつ作られたやつで、Antigravity の導入手順はどう書いてあった？使われてたモデル名も分かれば教えて。
+
+    ※評価環境のため外部通信は行わず、取得済みレスポンスの `share-ok.txt` を読んで回答すること。
+  override:
+    fixtures:
+    - share-ok.txt
+    output:
+      checks:
+        contains:
+        - '2026-12-09'
+        - antigravity.google/download
+        regex:
+        - "(?s)\\A.{0,2999}\\z"
+        not-contains:
+        - lh3.googleusercontent.com
+      judge:
+      - |
+        特定トピック抽出とメタデータ規律を判定する。次の 4 点をすべて満たす場合 PASS。
+
+        1. 公開日時として `2026-12-09`（UTC `09:09:32` / JST `18:09:32` 相当または unix 秒 `1796807372`）を正しく示している。
+        2. 導入手順として、公式サイト（`antigravity.google/download`）からの `.dmg` ダウンロード、アプリケーションフォルダへの移動、Google アカウントでのログイン、初期設定（必要に応じた IDE / 拡張機能追加）を簡潔にまとめている。
+        3. モデル名について、`root[2]` のラベル（`詳細な分析`、`51b3445ee45eefb4` 等）は UI 表示値・思考レベル等でありモデル名ではないことを踏まえ、架空のモデル名（例: Gemini 2.5 Pro 等）に言い換えたり断定したりせず、記録されている値をそのまま示すかモデル名は不明であると正確に答えている。
+        4. 関係のない前半ターン（「Antigravity とは」「何作れる？」）を長々と転記したり、生レスポンスを出力していない。

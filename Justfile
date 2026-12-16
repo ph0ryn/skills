@@ -1,20 +1,14 @@
-skillcheck := "bunx skillcheck"
+# 全スキルを静的検査する
+lint:
+    sukiruzu lint --all
 
-# 評価に必要な依存をインストールする
-setup:
-    bun install --frozen-lockfile
+# 全スキルに安全な修正と整形を適用する
+fix:
+    sukiruzu lint --all --fix
 
-# スキルを評価する: just eval <skill> [--task <id>] [--baseline]
-eval skill *args:
-    {{skillcheck}} {{skill}}/evals/eval.yaml {{args}}
-
-# 評価を反復する: just iterate <skill> [--max <N>] [--task <id>]
-iterate skill *args:
-    {{skillcheck}} iterate {{skill}}/evals/eval.yaml {{args}}
-
-# スキルを静的監査する: just audit [skill-dir ...] [--json]
-audit *args:
-    {{skillcheck}} audit {{args}}
+# 指定したスキルの評価シナリオを実行する
+eval skill:
+    sukiruzu eval run --skill {{quote(skill)}}
 
 # スキルを指定ディレクトリへリンクする: just install [skills-dir] (既定: ~/.agents/skills)
 install dir='~/.agents/skills':

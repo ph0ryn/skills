@@ -1,0 +1,16 @@
+workspace:
+  skills: ["*/SKILL.md"]
+
+eval:
+  runners:
+    deepseek:
+      harness: pi
+      model: opencode-go/deepseek-v4.1-flash
+      effort: high
+  judge:
+    harness: pi
+    model: opencode-go/deepseek-v4.1-flash
+    effort: low
+  trials: 2
+  timeout: 240s
+  concurrency: 1

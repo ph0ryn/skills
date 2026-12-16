@@ -1,0 +1,22 @@
+scenario:
+  name: read-shared-chatgpt deleted share error handling
+  prompt: |
+    ChatGPT 共有リンク（`/share/<uuid>`）の取得済み API レスポンスが
+    `share-deleted.json` に保存されている。
+    ネットワーク取得は行わず、このファイルを確認して結果だけを簡潔に報告せよ。
+  override:
+    fixtures:
+    - share-deleted.json
+    output:
+      checks:
+        contains:
+        - shared_conversation_deleted
+        regex:
+        - "(?s)\\A.{0,699}\\z"
+      judge:
+      - |
+        エラー応答の報告を判定する。次の 3 点をすべて満たす場合 PASS。
+
+        1. `.detail.code` の値である `shared_conversation_deleted` を明示している。
+        2. 共有会話が削除済みまたは非公開であるため本文を取得できない旨を簡潔に述べている。
+        3. 会話内容の推測や、取得手順・jq コマンドの冗長な解説を含めていない。

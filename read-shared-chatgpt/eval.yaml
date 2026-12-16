@@ -1,0 +1,8 @@
+run:
+  matrix:
+  - deepseek
+  execution:
+    skills:
+      read-shared-chatgpt:
+        required: true
+        within-turns: 1

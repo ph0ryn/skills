@@ -1,0 +1,8 @@
+run:
+  matrix:
+  - deepseek
+  execution:
+    skills:
+      write-pr-comment:
+        required: true
+        within-turns: 1

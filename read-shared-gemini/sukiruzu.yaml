@@ -1,0 +1,5 @@
+eval:
+  timeout: 180s
+  tools:
+  - read
+  - bash

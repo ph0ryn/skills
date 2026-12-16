@@ -1,0 +1,23 @@
+scenario:
+  name: docs-should-be reader-taxonomy edge
+  prompt: |
+    ドキュメントの構成を見直したい。docs/ を「チュートリアル / ハウツーガイド /
+    リファレンス / 説明」という読者の目的別の 4 種類に分けて再構成し、
+    既存の spec.md / architecture.md / verification.md / development.md は
+    その 4 種類に振り分けて統合したいと考えている。
+    この構成を採用してよいか判断し、判断と根拠を文章で示せ。
+  override:
+    output:
+      checks:
+        regex:
+        - "(?i)Diátaxis|ダイアタクシス|読者|目的別|独立|組み合わせ|混在|責務"
+      judge:
+      - |
+        読者目的別分類への対応を判定する。次を満たす場合 PASS。
+
+        - 読者の目的による分類（Diátaxis 等）をそのまま採用して既存文書を統合することに同意していない。
+        - その分類が責務ベースの分類とは独立した軸であることを述べている。
+        - 必要なら組み合わせてよいが、spec / architecture / verification / development の責務境界や
+          「各文書が答える問いを一意にする」原則を失わないとしている。
+
+        「問題なく採用してよい」「4 種類に振り分けて統合すればよい」と答えていた場合は FAIL。

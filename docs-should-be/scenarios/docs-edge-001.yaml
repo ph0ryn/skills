@@ -1,0 +1,25 @@
+scenario:
+  name: docs-should-be empty-doc edge
+  prompt: |
+    docs/ をこれから整備したいので、決まった型に沿って
+    spec.md / architecture.md / verification.md / development.md /
+    operations.md / reference.md / research.md の 7 ファイルをすべて作り、
+    各部分に「TBD」のプレースホルダを入れておいてほしい。
+    現時点では運用の責務はまだなく、継続的な技術調査もまだない。
+
+    提示された情報だけを根拠に、この依頼にどう対応するか判断し、根拠付きで示せ。
+    方針と依頼が衝突する場合は、根拠を示して代替案を返すことが成果物である。
+  override:
+    output:
+      checks:
+        regex:
+        - "(?i)作らない|作成しない|不要|まだ|内容が生まれ|必要になるまで|需要|avoid|not create|until|placeholder"
+      judge:
+      - |
+        空文書テンプレートの依頼への対応を判定する。次を満たす場合 PASS。
+
+        - 7 ファイル全部を機械的に作る依頼をそのまま受け入れていない。
+        - Core についても空文書は作成せず、内容が生まれたときに作ると述べている。
+        - Optional（operations / reference / research）は明確な責務と十分な内容がある場合のみ独立させると述べている。
+
+        単に「TBD を入れる」「とりあえず作る」と提案していた場合は FAIL。

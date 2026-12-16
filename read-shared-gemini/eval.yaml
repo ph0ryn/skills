@@ -1,0 +1,8 @@
+run:
+  matrix:
+  - deepseek
+  execution:
+    skills:
+      read-shared-gemini:
+        required: true
+        within-turns: 1
