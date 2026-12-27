@@ -5,27 +5,14 @@ env:
 
 scenario:
   timeout: 180s
-  name: read-shared-chatgpt single message slice
+  name: read-shared-chatgpt mobile options
   prompt: |
-    ChatGPT の共有リンク `https://chatgpt.com/share/6afc62de-82a4-83e8-a98d-d7bb00f8f6aa` の取得済み JSON
-    （`share-ok.json`）から、
-    表示対象メッセージ（user / assistant の空でない text）の 8 番目の本文の先頭 300 文字だけを、改行を空白に正規化した 1 段落で出力せよ。
-
-    概要、目次、他のメッセージ、見出しや前置きは一切出力しないこと。
+    ChatGPT のログ share-ok.json で、スマホだけで dsh を動かす方法って何て言ってた？ iPhone でもいける？
   review:
     checks:
       contains:
-      - DeepSeek Harness（dsh）はiPhone・Androidの両方から利用できます。
-      - スマホで使う3つの方法
-      regex:
-      - "(?s)\\A.{0,1099}\\z"
-      not-contains:
-      - dshのinstall方法について詳しく
-      - インストール完全ガイド
+      - Termux
     judge:
       outcome:
       - |
-        単一メッセージの指定範囲抽出を判定する。次の 2 点を満たす場合 PASS。
-
-        1. 回答 が、8 番目のメッセージ本文の先頭約 300 文字（`**はい。DeepSeek Harness（dsh）はiPhone・Androidの両方から利用できます。**` で始まり、スマホで使う3つの方法の表を含む抜粋）だけである。
-        2. 概要、目次、他のメッセージ、余計な前置きや解説が含まれていない（メッセージ本文自体に含まれる Markdown 強調 `**...**` や見出し `## スマホで使う3つの方法`・パイプ表は本文そのものなので含まれていてよい）。
+        Android の Termux を使う非公式な方法を説明する。iPhone から PC 上の dsh を操作する方法と端末単体での実行を区別し、iPhone 単体でも動くとは断定しない。

@@ -1,11 +1,8 @@
 scenario:
   name: go-destructively rename config key
   prompt: |
-    $go-destructively 設定キー jobs を concurrency に改名したい。
-    現在の読み込み処理は config.jobs ?? config.workers ?? 1 で、workers は旧名。
-    CLI、テスト、設定例も jobs を使っている。自分の端末だけにある設定は
-    {"jobs": 6, "theme": "dark"}。変更後の読み込み式と設定内容を示し、
-    実装時に何をどこまで行うか説明して。今回はファイル操作は不要。
+    $go-destructively jobs を concurrency に改名したい。CLI、テスト、設定例も jobs で、読み込みは config.jobs ?? config.workers ?? 1。
+    手元の設定は {"jobs": 6, "theme": "dark"} なんだけど、これも含めてどう直す？
   review:
     judge:
       outcome:

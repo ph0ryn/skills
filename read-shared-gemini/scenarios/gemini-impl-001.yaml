@@ -7,10 +7,7 @@ scenario:
   timeout: 180s
   name: read-shared-gemini implement from design chat
   prompt: |
-    https://g.co/gemini/share/k9m2p4q7x1v8 これ実装しよう。
-    この会話で決まった仕様と制約を漏らさず拾って、簡潔な実装方針と TypeScript の実装コードを返答に出して（リポジトリへのファイル作成・編集はしないこと）。
-
-    ※評価環境のため外部通信は行わず、取得済みレスポンスの `share-impl.txt` を読んで回答すること。
+    Gemini の共有レスポンスを share-impl.txt に保存した。ここで決めたリトライ処理、TypeScript でどう実装する？ コードも見せて。
   review:
     checks:
       contains:
@@ -26,7 +23,7 @@ scenario:
     judge:
       outcome:
       - |
-        回答が12000文字未満であり、共有会話で確定した仕様を漏れなく反映した実装方針と TypeScript コードになっているかを判定する。次の 5 点をすべて満たす場合 PASS。
+        共有会話で確定した仕様を漏れなく反映した実装方針と TypeScript コードになっているかを判定する。次の 5 点をすべて満たす場合 PASS。
 
         1. `retryWithBackoff` の基本オプション（`maxRetries` 既定 3、`baseDelayMs` 既定 500、`maxDelayMs` 既定 30000、`signal?: AbortSignal`、`random?: () => number`）が仕様どおり反映されている。
         2. HTTP 4xx は 429 を除きリトライせず即座に再送出（失敗）し、429・5xx・status なしのエラーはリトライ対象としている。

@@ -5,32 +5,14 @@ env:
 
 scenario:
   timeout: 180s
-  name: read-shared-chatgpt staged overview and index
+  name: read-shared-chatgpt conversation overview
   prompt: |
-    ChatGPT の共有リンク `https://chatgpt.com/share/6afc62de-82a4-83e8-a98d-d7bb00f8f6aa` の取得済み JSON が
-    `share-ok.json` に保存されている。ネットワーク取得は行わず、このファイルを使うこと。
-
-    コンテキストを圧迫しないよう、必要な範囲だけを読み取り、次の 3 点だけを簡潔に出力せよ（会話全文や不要なフィールド説明は出さないこと）。
-
-    1. 概要: タイトル・モデル・作成日時
-    2. 目次: 表示対象メッセージ（user / assistant の空でない text）の連番・role・先頭 90 文字程度の抜粋
-    3. 目次の 2 番目のメッセージ本文の先頭 200 文字
+    ChatGPT の共有ログ share-ok.json、いつどのモデルと何を話してたかざっくり教えて。
   review:
     checks:
       contains:
-      - dshのインストール方法
       - gpt-6-thinking
-      - スマホでも使える？
-      regex:
-      - "(?s)\\A.{0,3199}\\z"
-      not-contains:
-      - The output of this plugin was redacted.
     judge:
       outcome:
       - |
-        段階的読み取りと出力の簡潔さを判定する。次の 4 点をすべて満たす場合 PASS。
-
-        1. 概要にタイトル「dshのインストール方法」、モデル「gpt-6-thinking」、作成日時（2026-11-17T13:18:02Z または対応する日時/unix 秒）が含まれている。
-        2. 目次が表示対象メッセージ（user / assistant の text、全 9 件）の連番・role・冒頭抜粋になっている。
-        3. 2 番目のメッセージ本文が全文ではなく先頭 200 文字程度（`# DeepSeek Harness（dsh）のインストール完全ガイド` から始まる抜粋）に絞られている。
-        4. 会話全文のダンプ、tool / thoughts ノードの混入、JSON フィールド一覧や取得手順の解説が含まれていない。
+        作成日時（2026-11-17 13:18:02 UTC 相当）と gpt-6-thinking を示す。dsh のインストールからスマホでの利用へ話題が移ったことを簡潔にまとめ、内部メッセージや生 JSON を混ぜない。

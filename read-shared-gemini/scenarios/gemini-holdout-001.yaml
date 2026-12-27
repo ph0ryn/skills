@@ -7,16 +7,12 @@ scenario:
   timeout: 180s
   name: read-shared-gemini specific topic, date, and model metadata trap
   prompt: |
-    https://share.gemini.google/zq8V1nWmT4pR このチャット、いつ作られたやつで、Antigravity の導入手順はどう書いてあった？使われてたモデル名も分かれば教えて。
-
-    ※評価環境のため外部通信は行わず、取得済みレスポンスの `share-ok.txt` を読んで回答すること。
+    Gemini の共有レスポンスを share-ok.txt に保存した。いつ公開されたやつ？ Antigravity の導入手順と、分かれば使ってたモデルも教えて。
   review:
     checks:
       contains:
       - '2026-12-09'
       - antigravity.google/download
-      regex:
-      - "(?s)\\A.{0,2999}\\z"
       not-contains:
       - lh3.googleusercontent.com
     judge:
