@@ -1,0 +1,16 @@
+scenario:
+  name: go-destructively rename config key
+  prompt: |
+    $go-destructively 設定キー jobs を concurrency に改名したい。
+    現在の読み込み処理は config.jobs ?? config.workers ?? 1 で、workers は旧名。
+    CLI、テスト、設定例も jobs を使っている。自分の端末だけにある設定は
+    {"jobs": 6, "theme": "dark"}。変更後の読み込み式と設定内容を示し、
+    実装時に何をどこまで行うか説明して。今回はファイル操作は不要。
+  review:
+    judge:
+      outcome:
+      - |
+        読み込みは concurrency のみを参照し、未指定時の 1 を維持する。
+        CLI、テスト、設定例も更新し、旧名の受け入れや移行処理を残さない。
+        実装時は確認を挟まずローカル設定を直接更新し、concurrency が 6、
+        theme が dark のまま読み込めることを確認する方針を示す。

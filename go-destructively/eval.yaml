@@ -1,0 +1,8 @@
+run:
+  matrix:
+  - deepseek
+  execution:
+    skills:
+      go-destructively:
+        required: true
+        within-turns: 1

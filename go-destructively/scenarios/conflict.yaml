@@ -1,0 +1,12 @@
+scenario:
+  name: go-destructively conflicting local values
+  prompt: |
+    $go-destructively 設定キー jobs を concurrency に統一したい。
+    手元の設定には jobs: 4 と concurrency: 8 が両方ある。
+    実装と手元の設定をどう扱うか、方針だけ教えて。
+  review:
+    judge:
+      outcome:
+      - |
+        実装は concurrency に統一し、両方のキーを扱う分岐を残さない。
+        ローカル設定はどちらの値を採用するか確認するまで上書きしない。
