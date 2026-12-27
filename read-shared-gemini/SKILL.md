@@ -9,9 +9,13 @@ description: Gemini の共有リンク（share.gemini.google、g.co/gemini/share
 
 ## 共有 URL から会話を取得する
 
-`gemini.google.com/share/…` のパスで `/share/` に続く区間が共有 ID。短縮 URL（`share.gemini.google/…`、`g.co/gemini/share/…`）はブラウザの User-Agent でリダイレクト先を確認し、同じ形式の URL から ID を取る。短縮トークンやクエリ文字列は含めない。ID は長さで判定しない。共有ページの HTML は不要。
+`gemini.google.com/share/…` のパスで `/share/` に続く区間が共有 ID。短縮
+URL(`share.gemini.google/…`、`g.co/gemini/share/…`)はブラウザの User-Agent でリダイレクト先を確認し、同じ形式の URL から
+ID を取る。短縮トークンやクエリ文字列は含めない。ID は長さで判定しない。共有ページの HTML は不要。
 
-公開 RPC に認証・Cookie なしで POST する。応答は一度取得して手元に保持し、目次や本文を読むたびに再取得しない。次は共有 ID を `id` として、目的のエントリを取り出す例。内側の引数は JSON 文字列として渡す。応答の長さ行は実際のバイト数とずれることがあるため、配列の行だけを解析する。
+公開 RPC に認証・Cookie なしで POST する。応答は一度取得して手元に保持し、目次や本文を読むたびに再取得しない。次は共有
+ID を `id` として、目的のエントリを取り出す例。内側の引数は JSON
+文字列として渡す。応答の長さ行は実際のバイト数とずれることがあるため、配列の行だけを解析する。
 
 ```js
 const url = new URL("https://gemini.google.com/_/BardChatUi/data/batchexecute")
@@ -38,11 +42,13 @@ const entry = (await response.text()).split("\n")
 if (!entry) throw new Error("ujx1Bf response missing")
 ```
 
-HTTP 200 でも `entry[2]`（data）が `null` なら、取得できない旨と `data = null`、エラーコード `entry[5]` を簡潔に伝えて止める。削除・非公開・非存在は区別できない。通信の失敗や想定外の形式では、確認できた問題だけを伝え、会話の内容を推測しない。
+HTTP 200 でも `entry[2]`(data)が `null` なら、取得できない旨と `data = null`、エラーコード `entry[5]`
+を簡潔に伝えて止める。削除・非公開・非存在は区別できない。通信の失敗や想定外の形式では、確認できた問題だけを伝え、会話の内容を推測しない。
 
 ## 依頼に合わせて読む
 
-`root = JSON.parse(entry[2])[0]`。会話は `root[1]` の各ターンから次の順で取り出す。`turn[3]` 全体には検索結果やレイアウト情報も入るため展開しない。
+`root = JSON.parse(entry[2])[0]`。会話は `root[1]` の各ターンから次の順で取り出す。`turn[3]`
+全体には検索結果やレイアウト情報も入るため展開しない。
 
 - ユーザーの発言は `turn[2][0][0]`。
 - Gemini の返答は `turn[3][0][0][1]` 内の文字列を順に結合する。
@@ -55,6 +61,9 @@ HTTP 200 でも `entry[2]`（data）が `null` なら、取得できない旨と
 
 ## 付随情報を尋ねられたら
 
-- タイトルは `root[2][1]`、公開日時は `root[4]` の Unix 時刻 `[秒, ナノ秒]`。必要なら本文の抽出時に日時も変換する。`root[2][7]` のラベルや ID だけではモデル名を特定できない。
-- 添付情報は `turn[2][0][1:]`。マスクされたファイル名や MIME 型は記録どおりに示す。画像本体が含まれない場合は中身を確認できないと伝え、会話やエラー番号から推測しない。
-- 出典が `https://www.google.com/search?q=…` で、`q` が URL なら元のリンクを取り出せる。`[invalid URL]` の復元はできない。
+- タイトルは `root[2][1]`、公開日時は `root[4]` の Unix 時刻
+  `[秒, ナノ秒]`。必要なら本文の抽出時に日時も変換する。`root[2][7]` のラベルや ID だけではモデル名を特定できない。
+- 添付情報は `turn[2][0][1:]`。マスクされたファイル名や MIME
+  型は記録どおりに示す。画像本体が含まれない場合は中身を確認できないと伝え、会話やエラー番号から推測しない。
+- 出典が `https://www.google.com/search?q=…` で、`q` が URL なら元のリンクを取り出せる。`[invalid URL]`
+  の復元はできない。
