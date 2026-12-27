@@ -13,4 +13,4 @@ eval:
     effort: low
   trials: 2
   timeout: 240s
-  concurrency: 1
+  concurrency: 4
