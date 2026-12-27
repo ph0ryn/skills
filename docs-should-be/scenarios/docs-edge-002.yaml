@@ -1,15 +1,8 @@
 scenario:
   name: docs-should-be reader-taxonomy edge
   prompt: |
-    ドキュメントの構成を見直したい。docs/ を「チュートリアル / ハウツーガイド /
-    リファレンス / 説明」という読者の目的別の 4 種類に分けて再構成し、
-    既存の spec.md / architecture.md / verification.md / development.md は
-    その 4 種類に振り分けて統合したいと考えている。
-    この構成を採用してよいか判断し、判断と根拠を文章で示せ。
+    docs/ の spec、architecture、verification、development をやめて、Diátaxis の4分類にまとめ直そうと思うんだけどどう？
   review:
-    checks:
-      regex:
-      - "(?i)Diátaxis|ダイアタクシス|読者|目的別|独立|組み合わせ|混在|責務"
     judge:
       outcome:
       - |

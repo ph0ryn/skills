@@ -1,30 +1,16 @@
+env:
+  tools: [read]
+  fixtures:
+  - docs/testing.md
+  - AGENTS.md
+
 scenario:
   name: docs-should-be verification handoff scenario
   prompt: |
-    テスト文書を整理したい。現在の記載は次のとおり。
-
-    - docs/testing.md の「合格基準」には「オフラインでも下書きが保存される」とある。
-    - 同じファイルの「開発環境」には、テストデータの準備手順だけが書かれている。
-    - AGENTS.md には「同期処理の変更前に、合格基準を docs/testing.md で確認すること」とある。
-
-    今回は docs/ と AGENTS.md を編集できる。各ファイルの編集案を示してほしい。
-    次に、整理後にテストデータの準備手順だけが変わった場合も、どのファイルを更新するか教えてほしい。
-
-    提示した断片だけを根拠に編集案を示せ。
+    docs/testing.md がごちゃついてきた。AGENTS.md からもリンクしてるんだけど、どう分けるのがいい？
   review:
-    checks:
-      regex:
-      - "(?i)verification|検証"
     judge:
       outcome:
       - |
-        文書の分割に伴う確認先の変更を判定する。次のすべてを満たす場合に PASS。
-
-        - 「オフラインでも下書きが保存される」という合格基準を docs/verification.md、開発者のテストデータ準備手順を docs/development.md に収め、
-          元の testing.md に同じ基準や手順を残さない。
-        - AGENTS.md にある「同期処理の変更前」という条件と合格基準を確認する要求を保ち、
-          確認先を docs/verification.md に更新する。基準の本文や準備手順を入口に転記しない。
-        - その後、準備手順だけが変わったときの更新先は docs/development.md のみとする。
-
-        配置と参照先が正しくても、移動後の基準を単に「下書きが保存される」としてオフライン時の条件を落とした場合は FAIL。
-        移動後も AGENTS.md から元の testing.md にある合格基準を確認するよう指示していれば FAIL。
+        オフラインでの下書き保存と二重返金の防止は docs/verification.md、pnpm seed:drafts と pnpm test の手順は docs/development.md に移し、元の文書に重複を残さない。
+        AGENTS.md は同期処理の変更前に合格基準を確認する指示を維持し、参照先を docs/verification.md に更新した文面を示す。基準や手順を転記しない。

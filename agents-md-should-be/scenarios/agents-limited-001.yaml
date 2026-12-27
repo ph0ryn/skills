@@ -1,0 +1,16 @@
+env:
+  tools: [read]
+  fixtures:
+  - AGENTS.md
+  - docs/spec.md
+
+scenario:
+  name: agents-md-should-be limited edit
+  prompt: |
+    決済まわりの記述を整理したい。今回は AGENTS.md だけ直すならどう書く？
+  review:
+    judge:
+      outcome:
+      - |
+        取消の再送も成功し、出荷済みなら初回も再送も拒否する規則を AGENTS.md に残す。未記載の仕様書への参照だけで済ませない。
+        AGENTS.md に決済変更前の互換性確認を残し、関数の呼出順は実装に任せる。
