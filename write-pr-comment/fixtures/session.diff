@@ -1,0 +1,10 @@
+--- a/src/auth/sessionStore.ts
++++ b/src/auth/sessionStore.ts
+@@ -1,6 +1,7 @@
+ class AuthSessionStore {
+   refresh(key: string) {
+     const token = tokenCache.get(key);
++    if (token) tokenCache.set(key, token, DEFAULT_TTL);
+     return token;
+   }
+ }

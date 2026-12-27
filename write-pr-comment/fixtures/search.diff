@@ -1,0 +1,19 @@
+--- a/src/search/query.ts
++++ b/src/search/query.ts
+@@ -1 +1 @@
+-export const normalizeQuery = (q: string) => q;
++export const normalizeQuery = (q: string) => q.trim();
+--- a/src/search/SearchBar.tsx
++++ b/src/search/SearchBar.tsx
+@@ -1,3 +1,4 @@
+ function handleSubmit() {
+-  dispatchSearch(normalizeQuery(value));
++  const query = normalizeQuery(value);
++  if (query) dispatchSearch(query);
+ }
+--- a/src/search/query.test.ts
++++ b/src/search/query.test.ts
+@@ -1 +1,3 @@
+ import { normalizeQuery } from "./query";
++test("trim", () => expect(normalizeQuery(" milk ")).toBe("milk"));
++test("blank", () => expect(normalizeQuery("  ")).toBe(""));

@@ -1,20 +1,13 @@
+env:
+  tools: [read]
+  fixtures:
+  - search.diff
+
 scenario:
   name: write-pr-comment typical bug-fix PR
   prompt: |
-    PR template が存在しないリポジトリで、次のバグ修正の PR 説明文を日本語で作成してほしい。
-
-    - 関連 issue: #412
-    - 事象: 検索画面でキーワードに前後スペースが含まれると、ヒットするはずの商品が 0 件になる。
-    - 方針: 検索実行前に前後スペースを取り除いて検索するようにする。空文字のみになった場合は全件表示ではなく検索未実行（空状態）のままにする。
-    - 変更内容:
-      - `src/search/query.ts` の `normalizeQuery()` で `trim()` を呼ぶように修正。
-      - `src/search/SearchBar.tsx` の `handleSubmit` で `normalizeQuery()` の戻り値が空文字なら `dispatchSearch` を呼ばないようガードを追加。
-      - `src/search/query.test.ts` に前後スペースと空白のみのユニットテストを追加。
-    - 確認結果:
-      - `pnpm test src/search/query.test.ts` を実行し、全 6 件パス。
-      - E2E テストとブラウザでの手動確認はまだ実行していない。
-
-    与えられた情報だけを根拠に PR 説明文を作成せよ。
+    検索語の前後にスペースがあると0件になる件（#412）、search.diff を見て PR 本文書いて。
+    pnpm test src/search/query.test.ts は6件パス。E2E とブラウザ確認はまだ。
   review:
     checks:
       regex:

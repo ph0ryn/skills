@@ -1,0 +1,13 @@
+--- a/src/export/csv.ts
++++ b/src/export/csv.ts
+@@ -1 +1,2 @@
+-export const buildCsvBuffer = rows => Buffer.from(rows.map(formatRow).join(""));
++import { Readable } from "node:stream";
++export const createCsvStream = rows => Readable.from(rows).map(formatRow);
+--- a/src/routes/export.ts
++++ b/src/routes/export.ts
+@@ -1,2 +1,2 @@
+-import { buildCsvBuffer } from "../export/csv";
+-export const send = (rows, res) => res.end(buildCsvBuffer(rows));
++import { createCsvStream } from "../export/csv";
++export const send = (rows, res) => createCsvStream(rows).pipe(res);

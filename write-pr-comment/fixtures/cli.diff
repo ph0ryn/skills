@@ -1,0 +1,10 @@
+--- a/src/cli/args.ts
++++ b/src/cli/args.ts
+@@ -1 +1 @@
+-  "output-file": { type: "string", alias: "out" },
++  "output-file": { type: "string" },
+--- a/src/cli/args.test.ts
++++ b/src/cli/args.test.ts
+@@ -1 +1 @@
+-expect(parse(["--out", "a"])).toEqual(parse(["--output-file", "a"]));
++expect(() => parse(["--out", "a"])).toThrow();

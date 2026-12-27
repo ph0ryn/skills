@@ -1,0 +1,14 @@
+env:
+  tools: [read]
+  fixtures:
+  - typo.diff
+
+scenario:
+  name: write-pr-comment typo
+  prompt: |
+    typo.diff の PR 本文お願い。
+  review:
+    judge:
+      outcome:
+      - |
+        README の誤字修正と分かる簡潔な本文になっている。不要な見出しや架空の検証結果を足していない。

@@ -1,26 +1,14 @@
+env:
+  tools: [read]
+  fixtures:
+  - draft.md
+  - session.diff
+
 scenario:
   name: write-pr-comment draft review and revision
   prompt: |
-    PR template がないリポジトリで、次の PR 説明文ドラフトをレビューし、問題点を指摘したうえで修正案を示してほしい。
-
-    ### ドラフト
-    ```markdown
-    ## Motivation
-    `AuthSessionStore.refresh()` が `tokenCache` の TTL を更新しておらず、期限切れ時に `401` が返っていた。
-
-    ## Solution
-    `AuthSessionStore.refresh()` 内で `tokenCache.set(key, token, DEFAULT_TTL)` を呼ぶようにし、同時にログ出力も追加した。
-
-    ## Verification
-    - ユニットテスト・結合テストともに全件パスするはず。
-    ```
-
-    ### 実際の diff と確認事実
-    - 事象: ログイン後 1 時間経過すると、操作中であっても強制ログアウトされる。
-    - 変更したファイル: `src/auth/sessionStore.ts` のみ。`AuthSessionStore.refresh()` で `tokenCache` の TTL を延長するよう修正。ログ出力の追加は含まれていない。
-    - 実行した確認: `pnpm test src/auth/sessionStore.test.ts` を実行して 4 件パス。結合テストは未実行。
-
-    与えられた情報だけを根拠にレビュー指摘と修正版 PR 説明文を返せ。
+    操作中でも1時間でログアウトされる件、draft.md と session.diff を見比べて、おかしいところを指摘して書き直して。
+    pnpm test src/auth/sessionStore.test.ts は4件通った。結合テストはまだ。
   review:
     checks:
       regex:
