@@ -1,0 +1,8 @@
+run:
+  matrix:
+  - deepseek
+  execution:
+    skills:
+      think-like-astra:
+        required: true
+        within-turns: 1
